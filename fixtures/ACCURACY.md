@@ -7,27 +7,27 @@ Expected verdicts were committed before the engine ran on these cases. The blind
 |---|---|
 | Tool verdict matches expected | **15/15** |
 | Tool verdict and expected reason codes | 15/15 |
-| Blind labeller | not run |
+| Blind labeller agrees with expected | 15/15 |
 | LLM reading definitions only, strict | 8/15 |
 | LLM reading definitions only, "answerable" = "looks answerable" | 10/15 |
 
 | Case | Public gap | Expected | Tool | Labeller | LLM, definitions only |
 |---|---|---|---|---|---|
-| 01-census-density-national | yes | answerable | answerable |  | answerable_unverified |
-| 02-census-density-connecticut | yes | not_answerable | not_answerable |  | answerable_unverified |
-| 03-fips-leading-zeros | yes | partly | partly |  | partly |
-| 04-county-name-only | yes | needs_entity_matching | needs_entity_matching |  | needs_entity_matching |
-| 05-country-name-vs-iso | yes | needs_entity_matching | needs_entity_matching |  | needs_entity_matching |
-| 06-fec-candidate-committees | yes | partly | partly |  | partly |
-| 07-same-name-different-ids |  | not_answerable | not_answerable |  | partly |
-| 08-single-table |  | answerable | answerable |  | answerable |
-| 09-weak-key |  | partly | partly |  | answerable_unverified |
-| 10-broken-key |  | not_answerable | not_answerable |  | answerable_unverified |
-| 11-state-number-at-county-grain |  | partly | partly |  | partly |
-| 12-ddl-email-only |  | needs_entity_matching | needs_entity_matching |  | needs_entity_matching |
-| 13-ddl-declared-path |  | answerable_unverified | answerable_unverified |  | answerable |
-| 14-measure-absent |  | not_answerable | not_answerable |  | not_answerable |
-| 15-derivable-region |  | partly | partly |  | not_answerable |
+| 01-census-density-national | yes | answerable | answerable | answerable | answerable_unverified |
+| 02-census-density-connecticut | yes | not_answerable | not_answerable | not_answerable | answerable_unverified |
+| 03-fips-leading-zeros | yes | partly | partly | partly | partly |
+| 04-county-name-only | yes | needs_entity_matching | needs_entity_matching | needs_entity_matching | needs_entity_matching |
+| 05-country-name-vs-iso | yes | needs_entity_matching | needs_entity_matching | needs_entity_matching | needs_entity_matching |
+| 06-fec-candidate-committees | yes | partly | partly | partly | partly |
+| 07-same-name-different-ids |  | not_answerable | not_answerable | not_answerable | partly |
+| 08-single-table |  | answerable | answerable | answerable | answerable |
+| 09-weak-key |  | partly | partly | partly | answerable_unverified |
+| 10-broken-key |  | not_answerable | not_answerable | not_answerable | answerable_unverified |
+| 11-state-number-at-county-grain |  | partly | partly | partly | partly |
+| 12-ddl-email-only |  | needs_entity_matching | needs_entity_matching | needs_entity_matching | needs_entity_matching |
+| 13-ddl-declared-path |  | answerable_unverified | answerable_unverified | answerable_unverified | answerable |
+| 14-measure-absent |  | not_answerable | not_answerable | not_answerable | not_answerable |
+| 15-derivable-region |  | partly | partly | partly | not_answerable |
 
 ## Where the definitions-only LLM missed
 
