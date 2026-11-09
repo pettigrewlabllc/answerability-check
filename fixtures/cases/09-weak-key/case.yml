@@ -1,0 +1,22 @@
+id: 09-weak-key
+question: What is total order value by customer segment?
+provenance: Synthetic. The customer extract is missing about 30% of the customers that orders refer to.
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: order value
+    status: bound
+    binding: orders.total
+    kind: sum
+  entities: []
+  filters: []
+  grain:
+    - concept: segment
+      status: bound
+      binding: customers.segment
+expected:
+  verdict: partly
+  reasons:
+    - WEAK_LINK

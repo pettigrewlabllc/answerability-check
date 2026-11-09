@@ -1,0 +1,22 @@
+id: 10-broken-key
+question: How many units sold in each product category?
+provenance: Synthetic. Sales reference a product catalogue that was replaced; only ~30% of product ids still exist.
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: units
+    status: bound
+    binding: sales.qty
+    kind: sum
+  entities: []
+  filters: []
+  grain:
+    - concept: category
+      status: bound
+      binding: products.category
+expected:
+  verdict: not_answerable
+  reasons:
+    - LINK_BROKEN

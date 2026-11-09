@@ -1,0 +1,25 @@
+id: 03-fips-leading-zeros
+question: What is the uninsured rate in each county, next to its land area?
+provenance: "Documented pitfall: FIPS codes stored as numbers lose the leading zero for states 01 to 09 (Alabama to Connecticut), so 01001 becomes 1001. Synthetic rows, real code structure."
+public_gap: true
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: uninsured rate
+    status: bound
+    binding: county_health.uninsured_pct
+    kind: avg
+  entities:
+    - concept: land area
+      status: bound
+      binding: county_area.land_sqmi
+  filters: []
+  grain:
+    - concept: county
+      status: bound
+      binding: county_area.county_name
+expected:
+  verdict: partly
+  reasons:
+    - NEEDS_NORMALISATION

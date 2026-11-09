@@ -1,0 +1,21 @@
+id: 14-measure-absent
+question: What is the gross margin on each product?
+provenance: Synthetic. Sales and prices exist; cost does not.
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: gross margin
+    status: absent
+    kind: avg
+  entities: []
+  filters: []
+  grain:
+    - concept: product
+      status: bound
+      binding: products.product_id
+expected:
+  verdict: not_answerable
+  reasons:
+    - MEASURE_ABSENT

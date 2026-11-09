@@ -1,0 +1,22 @@
+id: 07-same-name-different-ids
+question: How many tickets does each account tier open?
+provenance: Synthetic. The helpdesk and the CRM both call their key account_id, but they are different id spaces.
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: tickets
+    status: bound
+    binding: helpdesk_tickets.ticket_id
+    kind: count_distinct
+  entities: []
+  filters: []
+  grain:
+    - concept: tier
+      status: bound
+      binding: crm_accounts.tier
+expected:
+  verdict: not_answerable
+  reasons:
+    - NO_PATH

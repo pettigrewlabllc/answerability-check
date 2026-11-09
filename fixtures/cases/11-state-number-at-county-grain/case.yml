@@ -1,0 +1,22 @@
+id: 11-state-number-at-county-grain
+question: What is the average unemployment rate in each county?
+provenance: "Synthetic, modelled on the common Kaggle trap: an unemployment file at state level joined to county rows repeats the state figure for every county."
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: unemployment rate
+    status: bound
+    binding: state_unemployment.unemployment_rate
+    kind: avg
+  entities: []
+  filters: []
+  grain:
+    - concept: county
+      status: bound
+      binding: county_health.county_fips
+expected:
+  verdict: partly
+  reasons:
+    - FANOUT
