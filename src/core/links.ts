@@ -173,6 +173,7 @@ interface Candidate {
   b: Side;
   declared: boolean;
   nameMatch: boolean;
+  genericName?: boolean;
   reason: string;
 }
 
@@ -250,7 +251,8 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
           const sideA = { table: A.name, columns: [ca.name] };
           const sideB = { table: B.name, columns: [cb.name] };
           if (declared || nameMatch || sharedFormat) {
-            add({ a: sideA, b: sideB, declared, nameMatch, reason: declared ? 'declared' : nameMatch ? 'name' : 'format' });
+            const genericName = GENERIC.has(nameTokens(ca.name).join('_')) && ca.name.toLowerCase() === cb.name.toLowerCase();
+            add({ a: sideA, b: sideB, declared, nameMatch, genericName, reason: declared ? 'declared' : nameMatch ? 'name' : 'format' });
           } else if (db && pa && pb && pa.format !== 'free_text' && pb.format !== 'free_text' && pa.distinct > 1 && pb.distinct > 1) {
             const o = await overlapProbe(db, sideA, sideB);
             if (o >= THRESHOLDS.overlap_probe) add({ a: sideA, b: sideB, declared: false, nameMatch: false, reason: 'overlap' });
@@ -371,7 +373,7 @@ export async function measureLink(
  */
 export function directedClass(
   from: 'a' | 'b',
-  c: { declared: boolean; nameMatch: boolean },
+  c: { declared: boolean; nameMatch: boolean; genericName?: boolean },
   attribute: boolean,
   data: DataEvidence | undefined,
   ddl: DdlEvidence | undefined,
@@ -416,10 +418,12 @@ export function directedClass(
     if (attribute && (ddl.name_match || c.declared)) {
       return { ...base, cls: 'entity_match', why: 'The only thing in common is an attribute like an email.' };
     }
-    if (ddl.declared_fk || (ddl.name_match && (toKey || fromKey))) {
+    // Two bare "id" (or "name", "code") columns only mean something when declared as a key.
+    const generic = !!c.genericName;
+    if (ddl.declared_fk || (ddl.name_match && !generic && (toKey || fromKey))) {
       return { ...base, cls: 'declared', fanout: !toKey, why: ddl.declared_fk ? 'Declared as a foreign key.' : 'Names match and one side is a declared key.' };
     }
-    if (ddl.name_match) {
+    if (ddl.name_match && !generic) {
       return { ...base, cls: 'many_to_many', why: 'Names match, but neither side is a declared key, so this is many-to-many.' };
     }
   }
