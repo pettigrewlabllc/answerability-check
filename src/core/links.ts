@@ -253,7 +253,8 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
           if (declared || nameMatch || sharedFormat) {
             const genericName = GENERIC.has(nameTokens(ca.name).join('_')) && ca.name.toLowerCase() === cb.name.toLowerCase();
             add({ a: sideA, b: sideB, declared, nameMatch, genericName, reason: declared ? 'declared' : nameMatch ? 'name' : 'format' });
-          } else if (db && pa && pb && pa.format !== 'free_text' && pb.format !== 'free_text' && pa.distinct > 1 && pb.distinct > 1) {
+          } else if (db && pa && pb && (pa.format === 'free_text') === (pb.format === 'free_text') && pa.distinct > 1 && pb.distinct > 1) {
+            // Free text is probed only against free text: two name columns that share values are an entity-match candidate.
             const o = await overlapProbe(db, sideA, sideB);
             if (o >= THRESHOLDS.overlap_probe) add({ a: sideA, b: sideB, declared: false, nameMatch: false, reason: 'overlap' });
           }

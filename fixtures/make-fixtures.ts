@@ -56,9 +56,9 @@ const countyGrain = { concept: 'county', status: 'bound', binding: 'county_popul
 cases.push({
   id: '01-census-density-national',
   question: 'What is the population density of each US county?',
-  provenance: "Real Census files. Connecticut replaced its 8 counties with 9 planning regions as county-equivalents in 2022 (Census Bureau, Federal Register 87 FR 31636, June 2022), so 2023 estimates and the 2020 Gazetteer disagree on Connecticut only.",
+  provenance: "Real Census files. Connecticut replaced its 8 counties with 9 planning regions as county-equivalents in 2022 (Census Bureau, 2022: Connecticut planning regions became county-equivalents), so 2023 estimates and the 2020 Gazetteer disagree on Connecticut only.",
   public_gap: true,
-  data_from: '../../samples/us-counties',
+  data_from: '../../../samples/us-counties',
   mapping: m(density, { entities: [area], grain: [countyGrain] }),
   expected: { verdict: 'answerable', reasons: ['DROPS_ROWS'] },
 });
@@ -67,7 +67,7 @@ cases.push({
   question: 'What is the population density of each Connecticut county?',
   provenance: 'Same files as case 01, asked about Connecticut only.',
   public_gap: true,
-  data_from: '../../samples/us-counties',
+  data_from: '../../../samples/us-counties',
   mapping: m(density, {
     entities: [area],
     filters: [{ concept: 'Connecticut', status: 'bound', binding: 'county_population_2023.STNAME', op: '=', value: 'Connecticut', applied: true }],

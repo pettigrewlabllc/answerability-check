@@ -2,7 +2,7 @@ id: 02-census-density-connecticut
 question: What is the population density of each Connecticut county?
 provenance: Same files as case 01, asked about Connecticut only.
 public_gap: true
-data_from: ../../samples/us-counties
+data_from: ../../../samples/us-counties
 mapping:
   status: confirmed
   drafted_by: person
