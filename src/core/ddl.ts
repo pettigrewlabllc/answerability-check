@@ -260,7 +260,7 @@ export function parseDdl(sql: string): DdlResult {
       const uq = !pk && c.match(/UNIQUE\s*(?:KEY|INDEX)?\s*(?:[\w"`]+\s*)?\(([^)]*)\)/i);
       const fk = c.match(/FOREIGN\s+KEY\s*\(([^)]*)\)/i);
       if (pk || uq) {
-        const cols = identList((pk || uq)![1]);
+        const cols = identList(((pk || uq) as RegExpMatchArray)[1]);
         if (cols.length === 1) {
           const col = table.columns.find((x) => x.name.toLowerCase() === cols[0].toLowerCase());
           if (col) {

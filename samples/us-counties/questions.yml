@@ -1,0 +1,56 @@
+# Sample questions for the US counties sample, with confirmed readings.
+questions:
+  - id: q1
+    text: What is the population density of each county?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: population, status: bound, binding: county_population_2023.POPESTIMATE2023, kind: sum }
+      entities:
+        - { concept: land area, status: bound, binding: county_gazetteer_2020.ALAND_SQMI }
+      filters: []
+      grain:
+        - { concept: county, status: bound, binding: county_population_2023.CTYNAME }
+  - id: q2
+    text: What is the population density of each Connecticut county?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: population, status: bound, binding: county_population_2023.POPESTIMATE2023, kind: sum }
+      entities:
+        - { concept: land area, status: bound, binding: county_gazetteer_2020.ALAND_SQMI }
+      filters:
+        - { concept: Connecticut, status: bound, binding: county_population_2023.STNAME, op: "=", value: Connecticut, applied: true }
+      grain:
+        - { concept: county, status: bound, binding: county_population_2023.CTYNAME }
+  - id: q3
+    text: How many births were there in each state in 2023?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: births, status: bound, binding: county_population_2023.BIRTHS2023, kind: sum }
+      entities: []
+      filters: []
+      grain:
+        - { concept: state, status: bound, binding: state_population_2023.NAME }
+  - id: q4
+    text: What is the population density of each metro area?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: population, status: bound, binding: county_population_2023.POPESTIMATE2023, kind: sum }
+      entities:
+        - { concept: land area, status: bound, binding: county_gazetteer_2020.ALAND_SQMI }
+      filters: []
+      grain:
+        - { concept: metro area, status: derivable, from: "a county-to-metro (CBSA) crosswalk, which isn't loaded" }
+  - id: q5
+    text: What is the median household income in each county?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: median household income, status: absent, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: county, status: bound, binding: county_population_2023.CTYNAME }

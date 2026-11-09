@@ -9,9 +9,14 @@ CREATE TABLE crm_organizations (
 CREATE TABLE crm_accounts (
   account_id BIGINT PRIMARY KEY,
   organization_id VARCHAR(12) REFERENCES crm_organizations(organization_id),
-  account_email VARCHAR(320),
   plan VARCHAR(20),
   created_at DATE
+);
+CREATE TABLE crm_contacts (
+  contact_id BIGINT PRIMARY KEY,
+  account_id BIGINT REFERENCES crm_accounts(account_id),
+  email VARCHAR(320),
+  role VARCHAR(20)
 );
 CREATE TABLE consumer_users (
   user_id UUID PRIMARY KEY,

@@ -14,7 +14,7 @@ export const THRESHOLDS = {
 } as const;
 export type Thresholds = typeof THRESHOLDS;
 
-export type LinkClass = 'key' | 'declared' | 'weak' | 'entity_match' | 'name_collision' | 'none';
+export type LinkClass = 'key' | 'declared' | 'weak' | 'broken' | 'many_to_many' | 'entity_match' | 'name_collision' | 'none';
 
 /** One side of a link: a column, or two columns glued together (a derived key). */
 export interface Side {
@@ -43,6 +43,17 @@ export interface DataEvidence {
   unmatched_examples_b: string[];
 }
 
+export interface DirectedClass {
+  cls: LinkClass;
+  why: string;
+  /** travelling this way, the target side is not unique, so rows multiply */
+  fanout: boolean;
+  /** an identifying attribute (email, phone) that behaves like a key this way */
+  natural_key: boolean;
+  /** share of driving rows that find a match (data mode) */
+  matched?: number;
+}
+
 export interface DdlEvidence {
   declared_fk: boolean;
   a_is_key: boolean;
@@ -55,7 +66,10 @@ export interface Link {
   id: string;
   a: Side;
   b: Side;
+  /** the stronger of the two directions; used to draw the graph */
   class: LinkClass;
+  class_from_a: DirectedClass;
+  class_from_b: DirectedClass;
   /** which side is the "one" side of the join, if either */
   one_side: 'a' | 'b' | 'both' | 'none';
   attribute: boolean;
@@ -64,6 +78,9 @@ export interface Link {
   ddl?: DdlEvidence;
   sql?: string;
   why: string;
+  /** label column per table, used to name unmatched rows */
+  label_a?: string;
+  label_b?: string;
 }
 
 export function sideLabel(s: Side): string {
@@ -105,10 +122,7 @@ const GENERIC = new Set(['id', 'key', 'code', 'number', 'name', 'uuid', 'guid'])
 export function namesMatch(ta: string, ca: string, tb: string, cb: string): boolean {
   const a = normName(ca);
   const b = normName(cb);
-  if (a === b) {
-    // two bare "id"/"name" columns in unrelated tables are not a name match
-    return !GENERIC.has(a);
-  }
+  if (a === b) return true;
   const tA = nameTokens(ta).filter((t) => !['crm', 'dim', 'fact', 'raw', 'stg', 'tbl'].includes(t));
   const tB = nameTokens(tb).filter((t) => !['crm', 'dim', 'fact', 'raw', 'stg', 'tbl'].includes(t));
   // b is "<tableA>_id" and a is "id" in tableA (or the reverse)
@@ -131,6 +145,28 @@ function isAttribute(col: string, profile?: ColumnProfile): boolean {
 }
 
 // ---------- candidates ----------
+
+const KEY_TOKENS = new Set(['id', 'key', 'code', 'guid', 'uuid', 'number', 'fips', 'geoid', 'sku', 'isbn', 'ein', 'npi', 'iso', 'ref']);
+
+/** Could this column identify a record? Measures and categories can't. */
+function keyLike(col: Column, profile?: ColumnProfile): boolean {
+  // Declared keys count; uniqueness seen in data doesn't (a unique measure is still a measure).
+  if (col.pk || col.references || (col.unique && !profile)) return true;
+  if (nameTokens(col.name).some((t) => KEY_TOKENS.has(t))) return true;
+  if (profile && (profile.format === 'uuid' || profile.format === 'digits_fixed' || profile.format === 'email')) return true;
+  return isAttribute(col.name, profile);
+}
+
+function attrKind(name: string): 'email' | 'phone' | undefined {
+  if (/e?mail/i.test(name)) return 'email';
+  if (/phone|mobile/i.test(name)) return 'phone';
+  return undefined;
+}
+
+/** A low-cardinality category (country, plan, status): shared values aren't a link between records. */
+function categorical(p?: ColumnProfile): boolean {
+  return !!p && p.distinct <= 50 && p.uniq < 0.05;
+}
 
 interface Candidate {
   a: Side;
@@ -177,7 +213,7 @@ function derivedSides(t: Table, profiles: Map<string, TableProfile>): { side: Si
 async function overlapProbe(db: QueryRunner, a: Side, b: Side): Promise<number> {
   const va = `trim(CAST(${qi(a.columns[0])} AS VARCHAR))`;
   const vb = `trim(CAST(${qi(b.columns[0])} AS VARCHAR))`;
-  const rows = await db.all(`WITH x AS (SELECT DISTINCT ${va} v FROM ${qi(a.table)} WHERE ${va} <> '' ORDER BY v LIMIT 200),
+  const rows = await db.all(`WITH x AS (SELECT DISTINCT v FROM (SELECT ${va} v FROM ${qi(a.table)} WHERE ${va} <> '') USING SAMPLE reservoir(200 ROWS) REPEATABLE (42)),
     y AS (SELECT DISTINCT ${vb} v FROM ${qi(b.table)} WHERE ${vb} <> '')
     SELECT count(*) FILTER (WHERE v IN (SELECT v FROM y)) * 1.0 / greatest(count(*), 1) AS o FROM x`);
   return Number(rows[0].o);
@@ -205,7 +241,10 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
           const declared =
             (ca.references?.table.toLowerCase() === B.name.toLowerCase() && ca.references.column.toLowerCase() === cb.name.toLowerCase()) ||
             (cb.references?.table.toLowerCase() === A.name.toLowerCase() && cb.references.column.toLowerCase() === ca.name.toLowerCase());
-          const nameMatch = namesMatch(A.name, ca.name, B.name, cb.name);
+          if (!declared && (categorical(pa) || categorical(pb))) continue;
+          // With definitions only, two email (or phone) columns are an attribute match even if named differently.
+          const sameAttr = !pa && !pb && !!attrKind(ca.name) && attrKind(ca.name) === attrKind(cb.name);
+          const nameMatch = sameAttr || (namesMatch(A.name, ca.name, B.name, cb.name) && keyLike(ca, pa) && keyLike(cb, pb));
           const sharedFormat = !!pa && !!pb && pa.format === pb.format && ['email', 'uuid', 'digits_fixed', 'iso2', 'iso3', 'phone'].includes(pa.format) &&
             (pa.format !== 'digits_fixed' || pa.maxLen === pb.maxLen);
           const sideA = { table: A.name, columns: [ca.name] };
@@ -287,33 +326,34 @@ async function measure(db: QueryRunner, a: Side, b: Side, norm?: 'lower_trim' | 
   };
 }
 
-async function unmatched(db: QueryRunner, from: Side, to: Side, filter?: string): Promise<string[]> {
+async function unmatched(db: QueryRunner, from: Side, to: Side, label: string | undefined, filter?: string): Promise<string[]> {
   const ef = expr(from);
   const et = expr(to);
   const where = filter ? ` AND ${filter}` : '';
-  const label = from.columns.length > 1 ? ef : ef;
-  const rows = await db.all(`SELECT DISTINCT ${label} AS v FROM ${qi(from.table)} WHERE ${ef} IS NOT NULL${where}
-    AND ${ef} NOT IN (SELECT ${et} FROM ${qi(to.table)} WHERE ${et} IS NOT NULL) ORDER BY v LIMIT 5`);
-  return rows.map((r) => String(r.v));
+  const lab = label && !from.columns.includes(label) ? `, min(trim(CAST(${qi(label)} AS VARCHAR))) AS l` : ', NULL AS l';
+  const rows = await db.all(`SELECT ${ef} AS v${lab} FROM ${qi(from.table)} WHERE ${ef} IS NOT NULL${where}
+    AND ${ef} NOT IN (SELECT ${et} FROM ${qi(to.table)} WHERE ${et} IS NOT NULL) GROUP BY 1 ORDER BY 1 LIMIT 10`);
+  return rows.map((r) => (r.l ? `${r.v} · ${r.l}` : String(r.v)));
 }
 
 export async function measureLink(
   db: QueryRunner,
   a: Side,
   b: Side,
+  labels: { a?: string; b?: string } = {},
   filter?: string,
 ): Promise<DataEvidence> {
   const raw = await measure(db, a, b, undefined, filter);
   const ev: DataEvidence = {
     ...raw,
-    unmatched_examples_a: await unmatched(db, a, b, filter),
-    unmatched_examples_b: filter ? [] : await unmatched(db, b, a),
+    unmatched_examples_a: await unmatched(db, a, b, labels.a, filter),
+    unmatched_examples_b: filter ? [] : await unmatched(db, b, a, labels.b),
   };
-  // Try the obvious normalisations; record one if it lifts matches by 10 points or more.
+  // Try the obvious normalisations; record one if it lifts matches by 2 points or more.
   for (const norm of ['lower_trim', 'strip_leading_zeros'] as const) {
     const m = await measure(db, a, b, norm, filter);
     const lift = Math.max(m.matched_rows_a - raw.matched_rows_a, m.matched_rows_b - raw.matched_rows_b);
-    if (lift >= 0.1) {
+    if (lift >= 0.02) {
       ev.needs_normalisation = norm;
       ev.normalised_matched_rows_a = m.matched_rows_a;
       ev.normalised_matched_rows_b = m.matched_rows_b;
@@ -325,52 +365,78 @@ export async function measureLink(
 
 // ---------- classification ----------
 
-export function classify(
+/**
+ * Class of a link travelling from one side to the other. Strength is directional: the
+ * question is how many of the driving side's rows find their partner (spec §13.3).
+ */
+export function directedClass(
+  from: 'a' | 'b',
   c: { declared: boolean; nameMatch: boolean },
   attribute: boolean,
   data: DataEvidence | undefined,
   ddl: DdlEvidence | undefined,
   t: Thresholds = THRESHOLDS,
-): { cls: LinkClass; one: Link['one_side']; why: string } {
+): DirectedClass {
+  const base = { fanout: false, natural_key: false };
   if (data) {
-    const ma = data.normalised_matched_rows_a ?? data.matched_rows_a;
-    const mb = data.normalised_matched_rows_b ?? data.matched_rows_b;
-    const aOne = data.uniq_a >= t.unique;
-    const bOne = data.uniq_b >= t.unique;
-    const one: Link['one_side'] = aOne && bOne ? 'both' : aOne ? 'a' : bOne ? 'b' : 'none';
+    const fromA = from === 'a';
+    const matched = fromA ? (data.normalised_matched_rows_a ?? data.matched_rows_a) : (data.normalised_matched_rows_b ?? data.matched_rows_b);
+    const fromUnique = (fromA ? data.uniq_a : data.uniq_b) >= t.unique;
+    const toUnique = (fromA ? data.uniq_b : data.uniq_a) >= t.unique;
     const maxContain = Math.max(data.containment_a_in_b, data.containment_b_in_a);
     if (c.nameMatch && maxContain < t.collision) {
-      return { cls: 'name_collision', one, why: 'Same name, but the values barely overlap.' };
+      return { ...base, cls: 'name_collision', why: 'Same name, but the values barely overlap.', matched };
     }
-    // The "many" side's match rate is what matters: how many of its rows find their one.
-    const manyMatched = one === 'b' ? ma : one === 'a' ? mb : Math.max(ma, mb);
     if (attribute) {
-      if (maxContain >= t.entity_min || manyMatched >= t.entity_min) {
-        return { cls: 'entity_match', one, why: 'Joins only on an attribute (like an email), not an ID.' };
+      if (toUnique && matched >= t.strong) {
+        return { ...base, cls: 'key', natural_key: true, why: 'Joins on an attribute, but it behaves like a key here: unique on one side, and almost every row matches.', matched };
       }
-      return { cls: 'none', one, why: 'Too little overlap.' };
+      if (matched >= t.entity_min || maxContain >= t.entity_min) {
+        return { ...base, cls: 'entity_match', why: 'The only thing in common is an attribute like an email, not an ID.', matched };
+      }
+      return { ...base, cls: 'none', why: 'Too little overlap.', matched };
     }
-    if (one === 'none') {
-      if (maxContain >= t.entity_min) return { cls: 'entity_match', one, why: 'Neither side is unique, so this is a many-to-many match.' };
-      return { cls: 'none', one, why: 'Too little overlap.' };
+    if (!toUnique) {
+      if (!fromUnique) {
+        if (maxContain >= t.entity_min) return { ...base, cls: 'entity_match', why: 'Neither side is unique, so this is a many-to-many match.', matched };
+        return { ...base, cls: 'none', why: 'Too little overlap.', matched };
+      }
+      // one-to-many: travelling this way multiplies rows
+      const cls: LinkClass = matched >= t.strong ? 'key' : matched >= t.weak ? 'weak' : matched >= t.entity_min ? 'broken' : 'none';
+      return { ...base, cls, fanout: true, why: 'One row on this side matches many on the other.', matched };
     }
-    if (manyMatched >= t.strong) return { cls: 'key', one, why: 'One side is unique and almost every row finds its match.' };
-    if (manyMatched >= t.weak) return { cls: 'weak', one, why: 'One side is unique, but a share of rows find no match.' };
-    if (maxContain >= t.entity_min && c.nameMatch) return { cls: 'weak', one, why: 'Names agree, but most rows find no match.' };
-    return { cls: 'none', one, why: 'Too little overlap.' };
+    if (matched >= t.strong) return { ...base, cls: 'key', why: 'The other side is unique, and almost every row finds its match.', matched };
+    if (matched >= t.weak) return { ...base, cls: 'weak', why: 'The other side is unique, but a share of rows find no match.', matched };
+    if (matched >= t.entity_min) return { ...base, cls: 'broken', why: 'A key on paper, but most rows find no match.', matched };
+    return { ...base, cls: 'none', why: 'Too little overlap.', matched };
   }
   if (ddl) {
-    const one: Link['one_side'] = ddl.a_is_key && ddl.b_is_key ? 'both' : ddl.a_is_key ? 'a' : ddl.b_is_key ? 'b' : 'none';
-    if (attribute && (ddl.name_match || c.declared)) return { cls: 'entity_match', one, why: 'Only an attribute (like an email) in common.' };
-    if (ddl.declared_fk) return { cls: 'declared', one, why: 'Declared as a foreign key.' };
-    if (ddl.name_match && (ddl.a_is_key || ddl.b_is_key)) return { cls: 'declared', one, why: 'Names match and one side is a declared key.' };
-    if (ddl.name_match) return { cls: 'entity_match', one, why: 'Names match, but neither side is a declared key.' };
-    return { cls: 'none', one, why: 'Nothing in the definitions links these.' };
+    const toKey = from === 'a' ? ddl.b_is_key : ddl.a_is_key;
+    const fromKey = from === 'a' ? ddl.a_is_key : ddl.b_is_key;
+    if (attribute && (ddl.name_match || c.declared)) {
+      return { ...base, cls: 'entity_match', why: 'The only thing in common is an attribute like an email.' };
+    }
+    if (ddl.declared_fk || (ddl.name_match && (toKey || fromKey))) {
+      return { ...base, cls: 'declared', fanout: !toKey, why: ddl.declared_fk ? 'Declared as a foreign key.' : 'Names match and one side is a declared key.' };
+    }
+    if (ddl.name_match) {
+      return { ...base, cls: 'many_to_many', why: 'Names match, but neither side is a declared key, so this is many-to-many.' };
+    }
   }
-  return { cls: 'none', one: 'none', why: '' };
+  return { ...base, cls: 'none', why: '' };
 }
 
-const CLASS_RANK: Record<LinkClass, number> = { key: 0, declared: 1, weak: 2, entity_match: 3, name_collision: 4, none: 5 };
+export const CLASS_RANK: Record<LinkClass, number> = { key: 0, declared: 1, weak: 2, many_to_many: 3, broken: 4, entity_match: 5, name_collision: 6, none: 7 };
+
+function labelColumn(profiles: Map<string, TableProfile>, table: string): string | undefined {
+  const p = profiles.get(table);
+  if (!p) return undefined;
+  return (
+    p.columns.find((c) => c.format === 'free_text' && /name|title|label/i.test(c.column))?.column ??
+    p.columns.find((c) => c.format === 'free_text')?.column ??
+    p.columns.find((c) => /name/i.test(c.column) && c.format !== 'email')?.column
+  );
+}
 
 export async function detectLinks(schema: Schema, profiles: Map<string, TableProfile>, db?: QueryRunner, t: Thresholds = THRESHOLDS): Promise<Link[]> {
   const cands = await findCandidates(schema, profiles, profiles.size ? db : undefined);
@@ -383,9 +449,10 @@ export async function detectLinks(schema: Schema, profiles: Map<string, TablePro
     const attribute = c.a.columns.length === 1 && (isAttribute(c.a.columns[0], pa) || isAttribute(c.b.columns[0], pb));
     let data: DataEvidence | undefined;
     let ddl: DdlEvidence | undefined;
-    const hasData = db && profiles.has(c.a.table) && profiles.has(c.b.table);
+    const hasData = !!db && profiles.has(c.a.table) && profiles.has(c.b.table);
+    const labels = { a: labelColumn(profiles, c.a.table), b: labelColumn(profiles, c.b.table) };
     if (hasData) {
-      data = await measureLink(db!, c.a, c.b);
+      data = await measureLink(db!, c.a, c.b, labels);
     } else {
       const col = (tbl: Table, n: string) => tbl.columns.find((x) => x.name === n);
       const ca = c.a.columns.length === 1 ? col(ta, c.a.columns[0]) : undefined;
@@ -398,20 +465,29 @@ export async function detectLinks(schema: Schema, profiles: Map<string, TablePro
         type_match: !!ca && !!cb && ca.type === cb.type,
       };
     }
-    const { cls, one, why } = classify(c, attribute, data, ddl, t);
-    if (cls === 'none') continue;
+    const fromA = directedClass('a', c, attribute, data, ddl, t);
+    const fromB = directedClass('b', c, attribute, data, ddl, t);
+    const best = CLASS_RANK[fromA.cls] <= CLASS_RANK[fromB.cls] ? fromA : fromB;
+    if (best.cls === 'none') continue;
+    const one: Link['one_side'] = data
+      ? data.uniq_a >= t.unique && data.uniq_b >= t.unique ? 'both' : data.uniq_a >= t.unique ? 'a' : data.uniq_b >= t.unique ? 'b' : 'none'
+      : ddl!.a_is_key && ddl!.b_is_key ? 'both' : ddl!.a_is_key ? 'a' : ddl!.b_is_key ? 'b' : 'none';
     links.push({
       id: '',
       a: c.a,
       b: c.b,
-      class: cls,
+      class: best.cls,
+      class_from_a: fromA,
+      class_from_b: fromB,
       one_side: one,
       attribute,
       name_match: c.nameMatch,
       data,
       ddl,
       sql: hasData ? evidenceSql(c.a, c.b, data?.needs_normalisation) : undefined,
-      why,
+      why: best.why,
+      label_a: labels.a,
+      label_b: labels.b,
     });
   }
   links.sort((x, y) => sideLabel(x.a).localeCompare(sideLabel(y.a)) || sideLabel(x.b).localeCompare(sideLabel(y.b)));
@@ -419,21 +495,3 @@ export async function detectLinks(schema: Schema, profiles: Map<string, TablePro
   return links;
 }
 
-/** The best link between two tables (used for paths), by class then match rate then id. */
-export function bestLinks(links: Link[]): Link[] {
-  const byPair = new Map<string, Link>();
-  for (const l of links) {
-    if (l.class === 'none' || l.class === 'name_collision') continue;
-    const k = [l.a.table, l.b.table].sort().join('|');
-    const cur = byPair.get(k);
-    const score = (x: Link) => [CLASS_RANK[x.class], -(x.data ? Math.max(x.data.matched_rows_a, x.data.matched_rows_b) : 0)];
-    if (!cur) {
-      byPair.set(k, l);
-      continue;
-    }
-    const [c1, m1] = score(l);
-    const [c2, m2] = score(cur);
-    if (c1 < c2 || (c1 === c2 && m1 < m2)) byPair.set(k, l);
-  }
-  return [...byPair.values()];
-}

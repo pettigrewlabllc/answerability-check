@@ -1,0 +1,57 @@
+# Sample questions for the device fleet sample, with confirmed readings.
+# The same file works with the CSVs (data) and with schema.sql (definitions only).
+questions:
+  - id: q1
+    text: How many active devices do we have across enterprise and consumer customers?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: devices, status: bound, binding: device_telemetry.device_guid, kind: count_distinct }
+      entities:
+        - { concept: enterprise customer, status: bound, binding: crm_organizations }
+        - { concept: consumer customer, status: bound, binding: consumer_users }
+      filters:
+        - { concept: active, status: bound, binding: device_telemetry.last_seen_at, note: seen in the last 30 days }
+        - { concept: enterprise, status: bound, binding: crm_organizations.segment, op: "=", value: enterprise, applied: true }
+      grain: []
+  - id: q2
+    text: How many accounts does each enterprise organization have?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: accounts, status: bound, binding: crm_accounts.account_id, kind: count_distinct }
+      entities: []
+      filters:
+        - { concept: enterprise, status: bound, binding: crm_organizations.segment, op: "=", value: enterprise, applied: true }
+      grain:
+        - { concept: organization, status: bound, binding: crm_organizations.org_name }
+  - id: q3
+    text: Which firmware versions are our devices running?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: devices, status: bound, binding: device_telemetry.device_guid, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: firmware, status: bound, binding: device_telemetry.firmware }
+  - id: q4
+    text: How many support tickets does each organization raise?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: tickets, status: bound, binding: support_tickets.ticket_id, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: organization, status: bound, binding: crm_organizations.org_name }
+  - id: q5
+    text: How many devices does each sales territory have?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: devices, status: bound, binding: device_telemetry.device_guid, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: sales territory, status: absent }
