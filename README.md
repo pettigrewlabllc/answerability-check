@@ -28,9 +28,11 @@ Most KPI arguments aren't about SQL. Two teams both ran correct queries, and the
 Load **US counties (real Census data)**. It's the 2023 county population estimates and the 2020 Census county area file.
 
 - *What is the population density of each US county?* Answerable. 3,135 of 3,144 counties join, and the tool names the 9 that don't.
-- *...of each Connecticut county?* Not with these tables. 0 of 9 rows match.
+- *...of each Connecticut county?* Not with these tables. 0 of 9 rows match. Open it directly: `http://localhost:3083/?sample=counties&q=2`.
 
 Same files, same join. Connecticut swapped its 8 counties for 9 planning regions in 2022, so a 2023 file and a 2020 file agree everywhere except the one state you might be asking about. Neither file is wrong. The question decides whether the join works.
+
+The campaign finance sample is real FEC data for 2023-24: candidates, committees and the official table linking them. Most committees have no candidate at all, which is its own lesson about empty keys.
 
 The device fleet sample (made-up data) shows the PRD's own scenario: telemetry only knows an owner email, the CRM knows organizations, and the helpdesk calls its own IDs `account_id` too. Load it as definitions only and the helpdesk join looks fine. Load the data and it matches 0 rows.
 
@@ -39,7 +41,7 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 23 tests
+npm test             # 24 tests
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
 ```
@@ -55,15 +57,19 @@ Questions without a confirmed reading get a drafted one and no verdict. Edit it,
 
 ## How well it works
 
-15 test cases, 6 modelled on documented public-data gaps (two run on the real Census files). Details in [`fixtures/ACCURACY.md`](fixtures/ACCURACY.md) and [`fixtures/README.md`](fixtures/README.md).
+Three checks, numbers in [`fixtures/ACCURACY.md`](fixtures/ACCURACY.md), [`fixtures/DRAFT-ACCURACY.md`](fixtures/DRAFT-ACCURACY.md) and [`fixtures/README.md`](fixtures/README.md).
 
 | | Score |
 |---|---|
-| Tool | 15/15 |
-| Blind labeller (a separate model with the data, never shown the rules) agrees with the expected answers | 15/15 |
+| Verdicts on 15 test cases (6 modelled on documented public-data gaps) | 15/15 |
+| A separate model with the data, never shown the rules, agrees with the expected answers | 15/15 |
 | An LLM given only the table definitions | 8/15 (10/15 if "looks answerable" counts as answerable) |
+| Verdicts on 5 held-out questions about real FEC files, expected answers written before the first run | 4/5 first run, 5/5 after one general fix |
+| The drafted reading, right with no edits: tuning set / held out | 21/25 / 2/5 |
 
-Two honest notes. The first run scored 14/15; the miss (counties joined by name alone) led to a general fix, but it was found on this fixture. And the LLM baseline does about as well as the tool wherever definitions are enough. Where it misses is exactly where data matters: the Connecticut break, keys that leak or break, and two systems using the same column name for different IDs. That's the point of the tool. Match rates come from SQL, and you can rerun every one of them: the evidence panel shows the query.
+Three honest notes. The first fixture run scored 14/15; the miss led to a general fix, but it was found on that fixture. The held-out FEC run caught something the synthetic data never had: most committees have no candidate at all, and counting those empty keys as failed matches made a fine question look unanswerable. Empty keys now get their own note instead. And the drafted reading is a starting point, not an answer: it gets 2 of 5 held-out questions fully right, which is why nothing gets a verdict until you confirm the reading.
+
+The LLM baseline does about as well as the tool wherever definitions are enough. Where it misses is exactly where data matters: the Connecticut break, keys that leak or break, and two systems using the same column name for different IDs. That's the point of the tool. Match rates come from SQL, and you can rerun every one: the evidence panel shows the query.
 
 ## How it decides
 
@@ -86,7 +92,7 @@ src/core/     pure TypeScript, no Node or browser imports: DDL parser, profiler,
 src/engine/   DuckDB on Node (CLI, tests)
 src/web/      React + DuckDB-Wasm
 src/cli/      the CLI
-samples/      US counties (real Census data), device fleet (synthetic, seeded)
+samples/      US counties (real Census data), FEC 2024 (real, held out), device fleet (synthetic, seeded)
 fixtures/     15 accuracy cases, blind labels, LLM baseline
 ```
 
