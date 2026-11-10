@@ -61,8 +61,8 @@ export async function loadSample(id: SampleId, progress?: Progress): Promise<{ l
   for (const [i, f] of s.files.entries()) {
     progress?.(f, i + 1, s.files.length);
     const buf = new Uint8Array(await (await fetch(`${base}${s.dir}/${f}`)).arrayBuffer());
-    await db.registerFile(f, buf);
-    const r = await loadFile(db, tableNameFromFile(f), f, 'csv', buf.byteLength);
+    const size = await db.registerFile(f, buf);
+    const r = await loadFile(db, tableNameFromFile(f), f, 'csv', size);
     results.push(r);
     if (r.ok) loadedNames.push(r.table);
   }
@@ -83,7 +83,26 @@ export async function loadUserInput(files: File[], ddl: string, progress?: Progr
     let t = tableNameFromFile(f.name);
     for (let k = 2; used.has(t); k++) t = `${tableNameFromFile(f.name)}_${k}`;
     if (kind) await db.registerHandle(f.name, f);
-    const r = await loadFile(db, t, f.name, kind, f.size);
+    let r = await loadFile(db, t, f.name, kind, f.size);
+    // The browser build of DuckDB can't read latin-1 itself; if a CSV isn't UTF-8, transcode it here.
+    if (kind === 'csv' && (!r.ok || r.warnings.some((w) => /skipped|latin-1/.test(w))) && f.size > 0) {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      let valid = true;
+      try {
+        new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        valid = false;
+      }
+      if (!valid) {
+        const utf8 = new TextEncoder().encode(new TextDecoder('windows-1252').decode(bytes));
+        const name = `${f.name}.utf8.csv`;
+        const size = await db.registerFile(name, utf8);
+        const again = await loadFile(db, t, name, 'csv', size);
+        if (again.ok) {
+          r = { ...again, file: f.name, warnings: ['Not valid UTF-8, so it was read as latin-1. Check accented letters look right.', ...again.warnings] };
+        }
+      }
+    }
     results.push(r);
     if (r.ok) {
       used.add(t);

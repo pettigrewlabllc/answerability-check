@@ -41,7 +41,8 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 24 tests
+npm test             # 32 tests (core, DDL, messy files)
+npm run test:e2e     # 14 browser tests on the production build, desktop and phone, with an accessibility check
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
 ```
@@ -80,6 +81,20 @@ The LLM baseline does about as well as the tool wherever definitions are enough.
 - **Definitions alone can never say "answerable."** They can rule a question out, or show it needs entity matching. A yes needs data.
 
 Thresholds are in `src/core/links.ts` and written into every `questions.yml`.
+
+## Limits, measured
+
+On an Apple-silicon laptop, in the browser:
+
+| Input | Load and link | Notes |
+|---|---|---|
+| 2 files, 73 MB (2M orders, 200k customers) | 13 s | verdict in 0.1 s after that |
+| 2 files, 230 MB (5.5M orders) | 32 s | the CLI does the same in about 5 s |
+| 2 tables x 60 columns, 50k rows each | 3 s (CLI) | finds the one real key, no coincidental ones |
+
+Messy files load one by one: ragged rows are padded, latin-1 is detected and converted, unreadable rows are skipped and counted, and an empty file is skipped with a reason, without stopping the others. Table definitions can declare keys inside `CREATE TABLE` or afterwards (`ALTER TABLE ... ADD CONSTRAINT`, `CREATE UNIQUE INDEX`, the way `pg_dump` writes them).
+
+Filters take equals, isn't, more/less than, at least/at most, and "within the last N days" (counted back from the newest date in the column, so results don't drift).
 
 ## What v1 doesn't do
 

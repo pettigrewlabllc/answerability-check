@@ -7,7 +7,11 @@ import ehWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url';
 import type { QueryRunner, Row } from '../core/runner';
 
 export interface WebEngine extends QueryRunner {
-  registerFile(name: string, data: Uint8Array): Promise<void>;
+  /**
+   * Hands the bytes to DuckDB's worker, which empties `data` on this side (the buffer is
+   * transferred). Returns the size registered, so callers never read data.byteLength afterwards.
+   */
+  registerFile(name: string, data: Uint8Array): Promise<number>;
   /** Read a picked file straight from the browser's file handle, without copying it into memory first. */
   registerHandle(name: string, file: File): Promise<void>;
   dropFile(name: string): Promise<void>;
@@ -52,7 +56,9 @@ async function create(): Promise<WebEngine> {
       await conn.query(sql);
     },
     async registerFile(name: string, data: Uint8Array) {
+      const size = data.byteLength;
       await db.registerFileBuffer(name, data);
+      return size;
     },
     async registerHandle(name: string, file: File) {
       await db.registerFileHandle(name, file, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);

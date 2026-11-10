@@ -46,7 +46,7 @@ export function Graph({ schema, links: allLinks, path, selected, onSelect }: { s
 
   return (
     <div>
-      <div className="-mx-3 overflow-x-auto px-3">
+      <div className="-mx-3 overflow-x-auto px-3" tabIndex={0} role="group" aria-label={copy.graphHeading}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[620px]" role="img" aria-label={copy.graphHeading}>
         {links.map((l) => {
           const a = pos.get(l.a.table)!;

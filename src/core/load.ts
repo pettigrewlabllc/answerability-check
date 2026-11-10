@@ -60,7 +60,7 @@ export async function loadFile(db: QueryRunner, table: string, path: string, kin
           let rejected: number | undefined;
           try {
             await db.run(csv(`, ignore_errors = true, store_rejects = true`));
-            const [r] = await db.all(`SELECT count(*) AS n FROM reject_errors`);
+            const [r] = await db.all(`SELECT count(DISTINCT line) AS n FROM reject_errors`);
             rejected = Number(r.n);
             await db.run(`DROP TABLE IF EXISTS reject_errors`).catch(() => undefined);
             await db.run(`DROP TABLE IF EXISTS reject_scans`).catch(() => undefined);

@@ -364,7 +364,7 @@ export function App() {
       {!loaded && (
         <section className="border-t border-line py-6 text-muted" aria-label={copy.laterSteps}>
           <p className="text-xs">{copy.laterSteps}</p>
-          <ol className="mt-1 space-y-1 text-base font-semibold opacity-60">
+          <ol className="mt-1 space-y-1 text-base font-semibold text-muted">
             <li>{copy.askHeading}</li>
             <li>{copy.readHeading}</li>
             <li>{copy.verdictHeading}</li>

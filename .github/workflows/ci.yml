@@ -17,3 +17,10 @@ jobs:
       - run: npm test
       - run: npm run accuracy
       - run: npm run build
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screens
+          path: test-results/
+          retention-days: 7
