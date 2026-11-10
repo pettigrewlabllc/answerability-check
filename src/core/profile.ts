@@ -30,6 +30,8 @@ export interface ColumnProfile {
   maxLen: number;
   format: FormatClass;
   inferredType: NormType;
+  /** unique integers running densely from 0 or 1 (an auto-increment id): anything small fits inside one */
+  rowNumber: boolean;
 }
 
 export interface TableProfile {
@@ -68,6 +70,8 @@ export async function profileTable(db: QueryRunner, table: string): Promise<Tabl
         count_if(regexp_full_match(${nn}, '^[A-Za-z]{2}$')) AS alpha2,
         count_if(regexp_full_match(${nn}, '^[A-Za-z]{3}$')) AS alpha3,
         count_if(regexp_full_match(${nn}, '^0[0-9]+$')) AS lead_zero,
+        min(TRY_CAST(${nn} AS HUGEINT)) AS min_int,
+        max(TRY_CAST(${nn} AS HUGEINT)) AS max_int,
         ${checks}
       FROM ${qi(table)}`);
     const nonNull = Number(r.non_null);
@@ -107,6 +111,9 @@ export async function profileTable(db: QueryRunner, table: string): Promise<Tabl
       maxLen,
       format,
       inferredType,
+      rowNumber:
+        (format === 'digits' || format === 'digits_fixed') && distinct === nonNull && nonNull > 1 &&
+        [0, 1].includes(Number(r.min_int)) && Number(r.max_int) - Number(r.min_int) + 1 === distinct,
     });
   }
   return { table, rows, columns: out };
