@@ -49,13 +49,25 @@ export function App() {
 
   const recompute = async (l: Loaded, qs: Question[]) => setQuestions(await runVerdicts(l, qs));
 
-  const pickSample = (id: SampleId) =>
+  const [scrollToVerdicts, setScrollToVerdicts] = useState(false);
+  useEffect(() => {
+    if (!scrollToVerdicts) return;
+    const t = setTimeout(() => {
+      document.getElementById('step-4')?.scrollIntoView({ behavior: 'smooth' });
+      setScrollToVerdicts(false);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [scrollToVerdicts, questions]);
+
+  const pickSample = (id: SampleId, q = 0) =>
     guard(copy.loading, async () => {
       const { loaded: l, questions: qs } = await loadSample(id);
       setLoaded(l);
       setSelectedLink(undefined);
-      setActive(0);
+      setActive(q);
       await recompute(l, qs);
+      // A sample comes with its verdicts, so take the reader straight to them.
+      setScrollToVerdicts(true);
     });
 
   const loadOwn = () =>
@@ -104,10 +116,7 @@ export function App() {
     const sample = p.get('sample') as SampleId | null;
     if (!sample || !['counties', 'fec', 'devices', 'devices-ddl'].includes(sample)) return;
     const q = Math.max(0, Math.min(MAX_Q - 1, Number(p.get('q') ?? 1) - 1));
-    void pickSample(sample).then(() => {
-      setActive(q);
-      requestAnimationFrame(() => document.getElementById('step-4')?.scrollIntoView());
-    });
+    void pickSample(sample, q);
     // run once on load
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -313,7 +322,9 @@ export function App() {
                     <p className="text-xs text-muted">{copy.graphHelp}</p>
                     <Graph schema={loaded.ws.schema} links={loaded.links} path={activeQ.verdict?.path ?? []} selected={selectedLink} onSelect={showLink} />
                   </div>
-                  <div ref={evidenceRef}>{link && <Evidence link={link} onClose={() => setSelectedLink(undefined)} />}</div>
+                  <div ref={evidenceRef}>
+                    {link && <Evidence link={link} hop={activeQ.verdict?.path.find((h) => h.link === link.id)} onClose={() => setSelectedLink(undefined)} />}
+                  </div>
                 </div>
               )}
               <div className="mt-6">

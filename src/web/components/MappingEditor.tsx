@@ -137,15 +137,18 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
               onRemove={() => removeRow(role, i)}
               extra={
                 role === 'filters' ? (
-                  <input
-                    className="w-full rounded border border-line bg-card px-2 py-1.5 text-sm sm:w-32"
-                    placeholder={copy.filterValue}
-                    value={(c as Filter).value ?? ''}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setRow(role, i, { ...(c as Filter), value: v || undefined, op: v ? '=' : undefined, applied: v ? true : undefined } as Filter);
-                    }}
-                  />
+                  <>
+                    <input
+                      className="w-full rounded border border-line bg-card px-2 py-1.5 text-sm sm:w-32"
+                      placeholder={copy.filterValue}
+                      value={(c as Filter).value ?? ''}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setRow(role, i, { ...(c as Filter), value: v || undefined, op: v ? '=' : undefined, applied: v ? true : undefined } as Filter);
+                      }}
+                    />
+                    {c.status === 'bound' && !(c as Filter).value && <span className="text-xs text-muted sm:max-w-40">{copy.filterNotApplied}</span>}
+                  </>
                 ) : undefined
               }
             />

@@ -69,6 +69,7 @@ export const copy = {
   derivable: 'Could be worked out from something else',
   derivableFrom: 'From what?',
   filterValue: 'equals (optional)',
+  filterNotApplied: 'Noted, not applied. Only exact values (equals) are applied for now.',
   addRow: 'Add',
   noMeasure: 'Pick what this question counts before confirming.',
 
@@ -104,6 +105,8 @@ export const copy = {
   } as Record<string, string>,
 
   evidenceHeading: 'Evidence',
+  forThisQuestion: (pct: string, filtered: boolean, cls: string) =>
+    `For the question you're looking at${filtered ? ', with its filter' : ''}: ${pct} of rows find a match. ${cls}.`,
   evidenceClose: 'Close',
   matchedRows: (m: number, n: number, pct: string, from: string) => `${m.toLocaleString()} of ${n.toLocaleString()} ${from} rows (${pct}) find a match.`,
   unmatchedExamples: 'Rows that don’t match, for example:',

@@ -42,6 +42,9 @@ const STOP = new Set([
   's', 'median', 'rate', 'pct', 'percent', 'share',
 ]);
 
+/** State words ("active devices", "open tickets") narrow what's counted; they're filters, not the measure. */
+const FILTER_WORDS = new Set(['active', 'inactive', 'current', 'open', 'closed', 'recent', 'paying', 'paid', 'churned', 'new']);
+
 const AVG_WORDS = /\b(average|avg|mean|median|rate|typical|percent|percentage|share)\b/;
 const AVG_COLUMN = /(pct|rate|percent|ratio|avg|share|median)/i;
 const ID_TOKENS = new Set(['id', 'key', 'guid', 'uuid', 'code', 'number', 'fips', 'geoid', 'pcc']);
@@ -267,7 +270,7 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
     m.measure = { concept, kind: id ? 'count_distinct' : 'count', status: 'bound', binding: id ? `${t.name}.${id.name}` : t.name };
   };
   const tryTerms = (idx: number[], preferColumn: boolean): boolean => {
-    const terms = idx.filter((j) => !used.has(j) && !STOP.has(w[j]));
+    const terms = idx.filter((j) => !used.has(j) && !STOP.has(w[j]) && !FILTER_WORDS.has(w[j]));
     for (const j of [...terms].reverse()) {
       const term = sing(w[j]);
       const c = bestColumn(cols, term, 'measure', mentioned, mentionScore);
@@ -333,9 +336,14 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
     const term = sing(w[i]);
     if (STOP.has(w[i]) || STOP.has(term) || term.length < 3 || seen.has(term)) continue;
     seen.add(term);
-    if (term === 'active') {
-      const c = cols.find((x) => x.table.name === m.measure.binding?.split('.')[0] && score('active', x.col.name) > 0);
-      m.filters.push(c ? { concept: 'active', binding: bind(c), status: 'bound', note: 'what counts as active is yours to define' } as Filter : { concept: 'active', status: 'absent' });
+    if (FILTER_WORDS.has(w[i])) {
+      const mt = m.measure.binding?.split('.')[0];
+      const c = cols.find((x) => x.table.name === mt && score(w[i], x.col.name) > 0) ?? cols.find((x) => score(w[i], x.col.name) > 0);
+      m.filters.push(
+        c
+          ? ({ concept: w[i], binding: bind(c), status: 'bound', note: `what counts as ${w[i]} is yours to define` } as Filter)
+          : { concept: w[i], status: 'absent' },
+      );
       continue;
     }
     const t = bestTable(schema, term);

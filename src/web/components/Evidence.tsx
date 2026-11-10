@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sideLabel, type DirectedClass, type Link } from '../../core/links';
+import type { Hop } from '../../core/verdict';
 import { copy } from '../copy';
 import { CLASS_COLOR } from './Graph';
 
@@ -32,7 +33,7 @@ function Direction({ from, to, d, rows, matchedN, examples }: { from: string; to
   );
 }
 
-export function Evidence({ link, onClose }: { link: Link; onClose: () => void }) {
+export function Evidence({ link, hop, onClose }: { link: Link; hop?: Hop; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const d = link.data;
   return (
@@ -49,6 +50,11 @@ export function Evidence({ link, onClose }: { link: Link; onClose: () => void })
         </button>
       </div>
       {link.a.columns.length > 1 && <p className="mt-1 text-xs text-muted">{copy.derivedKey(link.a.columns.join(' + '))}</p>}
+      {hop && hop.matched !== undefined && (
+        <p className="mt-2 rounded border-l-4 bg-card p-2 text-sm" style={{ borderColor: CLASS_COLOR[hop.cls === 'none' ? 'broken' : hop.cls] }}>
+          {copy.forThisQuestion(pct(hop.matched), !!hop.filtered, copy.legend[hop.cls === 'none' ? 'broken' : hop.cls] ?? hop.cls)}
+        </p>
+      )}
       <div className="mt-2 grid gap-2 md:grid-cols-2">
         <Direction from={link.a.table} to={link.b.table} d={link.class_from_a} rows={d?.rows_a} matchedN={d?.matched_rows_a_n} examples={d?.unmatched_examples_a} />
         <Direction from={link.b.table} to={link.a.table} d={link.class_from_b} rows={d?.rows_b} matchedN={d?.matched_rows_b_n} examples={d?.unmatched_examples_b} />
