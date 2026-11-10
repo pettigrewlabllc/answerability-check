@@ -1,4 +1,4 @@
-import type { Concept, Filter, Mapping, MeasureKind } from '../../core/mapping';
+import { FILTER_OPS, type Concept, type Filter, type FilterOp, type Mapping, type MeasureKind } from '../../core/mapping';
 import { mappingProblem } from '../../core/mapping';
 import type { Schema } from '../../core/schema';
 import { copy } from '../copy';
@@ -80,7 +80,7 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
 
   if (confirmed) {
     const show = (c: Concept & { value?: string }) =>
-      `${c.concept}${(c as Filter).value ? ` = ${(c as Filter).value}` : ''} (${c.status === 'bound' ? c.binding : c.status === 'absent' ? copy.notHeld.toLowerCase() : copy.derivable.toLowerCase()})`;
+      `${c.concept}${(c as Filter).value ? ` ${(c as Filter).op === 'last_days' ? `within the last ${(c as Filter).value} days` : `${copy.ops[(c as Filter).op ?? '=']} ${(c as Filter).value}`}` : ''} (${c.status === 'bound' ? c.binding : c.status === 'absent' ? copy.notHeld.toLowerCase() : copy.derivable.toLowerCase()})`;
     const parts: [string, string][] = [
       [copy.roleMeasure, `${copy.kinds[mapping.measure.kind]} · ${show(mapping.measure)}`],
       ...(['entities', 'filters', 'grain'] as Role[]).flatMap((r) => mapping[r].map((c): [string, string] => [labels[r], show(c)])),
@@ -138,16 +138,36 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
               extra={
                 role === 'filters' ? (
                   <>
+                    <select
+                      className="rounded border border-line bg-card px-2 py-1.5 text-sm"
+                      aria-label={copy.filterOp}
+                      value={(c as Filter).op ?? '='}
+                      onChange={(e) => {
+                        const op = e.target.value as FilterOp;
+                        const f = c as Filter;
+                        setRow(role, i, { ...f, op, applied: f.value ? true : undefined } as Filter);
+                      }}
+                    >
+                      {FILTER_OPS.map((o) => (
+                        <option key={o} value={o}>
+                          {copy.ops[o]}
+                        </option>
+                      ))}
+                    </select>
                     <input
-                      className="w-full rounded border border-line bg-card px-2 py-1.5 text-sm sm:w-32"
-                      placeholder={copy.filterValue}
+                      className="w-full rounded border border-line bg-card px-2 py-1.5 text-sm sm:w-28"
+                      placeholder={(c as Filter).op === 'last_days' ? '30' : copy.filterValue}
+                      aria-label={copy.filterValue}
+                      inputMode={(c as Filter).op === 'last_days' ? 'numeric' : undefined}
                       value={(c as Filter).value ?? ''}
                       onChange={(e) => {
                         const v = e.target.value;
-                        setRow(role, i, { ...(c as Filter), value: v || undefined, op: v ? '=' : undefined, applied: v ? true : undefined } as Filter);
+                        const f = c as Filter;
+                        setRow(role, i, { ...f, value: v || undefined, op: f.op ?? '=', applied: v ? true : undefined } as Filter);
                       }}
                     />
                     {c.status === 'bound' && !(c as Filter).value && <span className="text-xs text-muted sm:max-w-40">{copy.filterNotApplied}</span>}
+                    {(c as Filter).op === 'last_days' && (c as Filter).value && <span className="text-xs text-muted sm:max-w-44">{copy.lastDaysNote}</span>}
                   </>
                 ) : undefined
               }

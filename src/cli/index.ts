@@ -6,7 +6,8 @@ import { parseArgs } from 'node:util';
 import { linksFor, verdictsFor } from '../core/analyse.js';
 import { draftMapping } from '../core/mapping.js';
 import { questionsFromYaml, toYaml } from '../core/report.js';
-import { fileKind, loadSql, tableNameFromFile } from '../core/runner.js';
+import { loadFile } from '../core/load.js';
+import { fileKind, tableNameFromFile } from '../core/runner.js';
 import { buildWorkspace } from '../core/workspace.js';
 import { nodeRunner } from '../engine/node.js';
 
@@ -48,7 +49,12 @@ async function main() {
       const kind = fileKind(f);
       if (!kind) continue;
       const name = tableNameFromFile(basename(f));
-      await db.run(loadSql(name, f, kind));
+      const r = await loadFile(db, name, f, kind, statSync(f).size);
+      for (const w of r.warnings) console.error(`${r.file}: ${w}`);
+      if (!r.ok) {
+        console.error(`${r.file}: skipped, ${r.error}`);
+        continue;
+      }
       tables.push(name);
     }
   }

@@ -4,3 +4,5 @@ dist-cli
 *.log
 .DS_Store
 out*.yml
+test-results
+playwright-report

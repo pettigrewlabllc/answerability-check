@@ -1,6 +1,6 @@
 // The verdict: deterministic rules over a confirmed mapping and the link evidence (spec §5.3, §13).
 import { CLASS_RANK, directedClass, measureLink, sideLabel, THRESHOLDS, type DirectedClass, type Link, type Thresholds } from './links.js';
-import { bindingColumn, bindingTable, requiredTables, type Mapping } from './mapping.js';
+import { bindingColumn, bindingTable, requiredTables, type Filter, type Mapping } from './mapping.js';
 import { qi, ql, type QueryRunner } from './runner.js';
 
 export type Outcome = 'answerable' | 'answerable_unverified' | 'partly' | 'needs_entity_matching' | 'not_answerable';
@@ -92,10 +92,31 @@ function shortestPaths(root: string, es: Edge[]): Map<string, { cost: Cost; via:
   return best;
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}/;
+
+/** SQL for one filter on its own table, or undefined if it can't be applied. */
+export function filterCondition(f: Filter): string | undefined {
+  const col = bindingColumn(f.binding);
+  if (f.status !== 'bound' || !f.applied || !f.op || f.value === undefined || f.value === '' || !col) return undefined;
+  const text = `trim(CAST(${qi(col)} AS VARCHAR))`;
+  const date = `TRY_CAST(${text} AS DATE)`;
+  const num = `TRY_CAST(${text} AS DOUBLE)`;
+  if (f.op === '=') return `${text} = ${ql(f.value)}`;
+  if (f.op === '!=') return `${text} <> ${ql(f.value)}`;
+  if (f.op === 'last_days') {
+    const n = Number(f.value);
+    if (!Number.isFinite(n) || n <= 0) return undefined;
+    // Counted back from the newest date in the column, not from today, so results don't drift.
+    const table = qi(bindingTable(f.binding)!);
+    return `${date} > (SELECT max(${date}) FROM ${table}) - INTERVAL ${Math.round(n)} DAY`;
+  }
+  if (DATE_RE.test(f.value)) return `${date} ${f.op} TRY_CAST(${ql(f.value)} AS DATE)`;
+  if (Number.isFinite(Number(f.value))) return `${num} ${f.op} ${Number(f.value)}`;
+  return `${text} ${f.op} ${ql(f.value)}`;
+}
+
 function filterSql(m: Mapping, table: string): string | undefined {
-  const parts = m.filters
-    .filter((f) => f.status === 'bound' && f.applied && f.op === '=' && f.value !== undefined && bindingTable(f.binding) === table && bindingColumn(f.binding))
-    .map((f) => `trim(CAST(${qi(bindingColumn(f.binding)!)} AS VARCHAR)) = ${ql(f.value!)}`);
+  const parts = m.filters.filter((f) => bindingTable(f.binding) === table).map(filterCondition).filter((x): x is string => !!x);
   return parts.length ? parts.join(' AND ') : undefined;
 }
 

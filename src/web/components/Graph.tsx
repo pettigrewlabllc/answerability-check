@@ -1,4 +1,5 @@
 // The entity graph: tables as nodes, links as lines coloured by class, the question's path drawn heavier.
+import { useState } from 'react';
 import type { Link, LinkClass } from '../../core/links';
 import type { Hop } from '../../core/verdict';
 import type { Schema } from '../../core/schema';
@@ -17,8 +18,17 @@ export const CLASS_COLOR: Record<LinkClass, string> = {
 
 const LEGEND: LinkClass[] = ['key', 'declared', 'weak', 'broken', 'many_to_many', 'entity_match', 'name_collision'];
 
-export function Graph({ schema, links, path, selected, onSelect }: { schema: Schema; links: Link[]; path: Hop[]; selected?: string; onSelect: (id: string) => void }) {
-  const names = schema.tables.map((t) => t.name);
+const CROWDED = 7;
+
+export function Graph({ schema, links: allLinks, path, selected, onSelect }: { schema: Schema; links: Link[]; path: Hop[]; selected?: string; onSelect: (id: string) => void }) {
+  const [showAll, setShowAll] = useState(false);
+  // Past seven tables the full picture is a hairball: show the question's path and what touches it.
+  const pathTables = new Set(path.flatMap((h) => [h.from, h.to]));
+  const focus = !showAll && schema.tables.length > CROWDED && pathTables.size > 0;
+  const near = new Set(pathTables);
+  if (focus) for (const l of allLinks) if (pathTables.has(l.a.table) || pathTables.has(l.b.table)) (near.add(l.a.table), near.add(l.b.table));
+  const names = schema.tables.map((t) => t.name).filter((n) => !focus || near.has(n));
+  const links = allLinks.filter((l) => names.includes(l.a.table) && names.includes(l.b.table));
   const W = 760;
   const nodeW = (n: string) => Math.max(96, n.length * 7.4 + 22);
   const maxW = Math.max(...names.map(nodeW), 96);
@@ -31,7 +41,6 @@ export function Graph({ schema, links, path, selected, onSelect }: { schema: Sch
   const angle = (i: number) => (names.length === 2 ? Math.PI * i : (2 * Math.PI * i) / names.length - Math.PI / 2);
   const pos = new Map(names.map((n, i) => [n, { x: cx + rx * Math.cos(angle(i)), y: cy + ry * Math.sin(angle(i)) }]));
   const onPath = new Set(path.map((h) => h.link));
-  const pathTables = new Set(path.flatMap((h) => [h.from, h.to]));
   // several links between the same two tables: fan them out a little
   const pairCount = new Map<string, number>();
 
@@ -98,6 +107,11 @@ export function Graph({ schema, links, path, selected, onSelect }: { schema: Sch
         })}
       </svg>
       </div>
+      {schema.tables.length > CROWDED && pathTables.size > 0 && (
+        <button type="button" className="mt-2 text-xs underline" onClick={() => setShowAll(!showAll)}>
+          {showAll ? copy.graphFocus : copy.graphShowAll(schema.tables.length)}
+        </button>
+      )}
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         {LEGEND.map((c) => (
           <li key={c} className="flex items-center gap-1.5">

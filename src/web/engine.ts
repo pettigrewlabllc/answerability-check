@@ -8,6 +8,8 @@ import type { QueryRunner, Row } from '../core/runner';
 
 export interface WebEngine extends QueryRunner {
   registerFile(name: string, data: Uint8Array): Promise<void>;
+  /** Read a picked file straight from the browser's file handle, without copying it into memory first. */
+  registerHandle(name: string, file: File): Promise<void>;
   dropFile(name: string): Promise<void>;
 }
 
@@ -51,6 +53,9 @@ async function create(): Promise<WebEngine> {
     },
     async registerFile(name: string, data: Uint8Array) {
       await db.registerFileBuffer(name, data);
+    },
+    async registerHandle(name: string, file: File) {
+      await db.registerFileHandle(name, file, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
     },
     async dropFile(name: string) {
       await db.dropFile(name);

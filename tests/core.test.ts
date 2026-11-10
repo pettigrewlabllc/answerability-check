@@ -141,6 +141,30 @@ describe('verdict rules', () => {
     expect(west.reasons.map((r) => r.code)).toContain('FILTER_BREAKS_LINK');
   });
 
+  it('range and last-N-days filters apply in SQL', async () => {
+    const ws = await tables({
+      customers: `SELECT range + 1 AS customer_id, ['a','b'][1 + range % 2] AS segment FROM range(100)`,
+      // older orders all find their customer; the newest 30 days point at a customer table that wasn't refreshed
+      orders: `SELECT range AS order_id, DATE '2025-01-01' + CAST(range AS INTEGER) AS ordered_on, CASE WHEN range >= 335 THEN 5000 + range ELSE 1 + range % 100 END AS customer_id, range * 1.0 AS total FROM range(365)`,
+    });
+    const links = await linksFor(ws, db);
+    const base: Mapping = {
+      status: 'confirmed', drafted_by: 'person',
+      measure: { concept: 'value', kind: 'sum', status: 'bound', binding: 'orders.total' },
+      entities: [], filters: [], grain: [{ concept: 'segment', status: 'bound', binding: 'customers.segment' }],
+    };
+    // overall 335 of 365 match (91.8%): a key that leaks
+    expect((await computeVerdict(base, links, 'data', db)).outcome).toBe('partly');
+    const recent = { ...base, filters: [{ concept: 'recent', status: 'bound' as const, binding: 'orders.ordered_on', op: 'last_days' as const, value: '30', applied: true }] };
+    const v = await computeVerdict(recent, links, 'data', db);
+    expect(v.outcome).toBe('not_answerable');
+    expect(v.reasons[0].code).toBe('FILTER_BREAKS_LINK');
+    const early = { ...base, filters: [{ concept: 'early', status: 'bound' as const, binding: 'orders.ordered_on', op: '<' as const, value: '2025-06-01', applied: true }] };
+    expect((await computeVerdict(early, links, 'data', db)).outcome).toBe('answerable');
+    const big = { ...base, filters: [{ concept: 'big', status: 'bound' as const, binding: 'orders.total', op: '>=' as const, value: '340', applied: true }] };
+    expect((await computeVerdict(big, links, 'data', db)).outcome).toBe('not_answerable');
+  });
+
   it('DDL-only never says answerable', async () => {
     const ws = await buildWorkspace(undefined, [], 'CREATE TABLE a (id int primary key, n int); CREATE TABLE b (id int primary key, a_id int references a(id));');
     const links = await linksFor(ws);

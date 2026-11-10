@@ -61,7 +61,8 @@ export function App() {
 
   const pickSample = (id: SampleId, q = 0) =>
     guard(copy.loading, async () => {
-      const { loaded: l, questions: qs } = await loadSample(id);
+      const { loaded: l, questions: qs } = await loadSample(id, (f, i, n) => setBusy(copy.loadingFile(f, i, n)));
+      setBusy(copy.working);
       setLoaded(l);
       setSelectedLink(undefined);
       setActive(q);
@@ -72,7 +73,12 @@ export function App() {
 
   const loadOwn = () =>
     guard(copy.loading, async () => {
-      const l = await loadUserInput(files, ddl);
+      const l = await loadUserInput(files, ddl, (f, i, n) => setBusy(copy.loadingFile(f, i, n)));
+      setBusy(copy.working);
+      if (!l.ws.schema.tables.length) {
+        setLoaded(null);
+        throw new Error([copy.nothingLoaded, ...l.files.filter((f) => !f.ok).map((f) => copy.fileSkipped(f.file, f.error ?? ''))].join(' '));
+      }
       setLoaded(l);
       setSelectedLink(undefined);
       setQuestions((qs) => qs.map((q) => ({ id: q.id, text: q.text })));
@@ -208,7 +214,7 @@ export function App() {
           {copy.readDdl}
         </button>
         )}
-        {busy && <p className="mt-2 text-sm text-muted">{busy}</p>}
+        <p role="status" aria-live="polite" className="mt-2 text-sm text-muted">{busy ?? ""}</p>
         {loaded && (
           <div className="mt-4">
             <ul className="flex flex-wrap gap-2 text-xs">
@@ -224,6 +230,23 @@ export function App() {
                 </li>
               ))}
             </ul>
+            {loaded.files.some((f) => !f.ok || f.warnings.length) && (
+              <ul className="mt-2 space-y-1 text-xs">
+                {loaded.files.map((f) =>
+                  !f.ok ? (
+                    <li key={f.file} className="text-broken">
+                      {copy.fileSkipped(f.file, f.error ?? '')}
+                    </li>
+                  ) : (
+                    f.warnings.map((w) => (
+                      <li key={f.file + w} className="text-weak">
+                        <span className="font-mono">{f.file}</span>: {w}
+                      </li>
+                    ))
+                  ),
+                )}
+              </ul>
+            )}
             {loaded.ws.problems.length > 0 && (
               <div className="mt-2 text-xs text-broken">
                 <p>{copy.ddlProblems}</p>

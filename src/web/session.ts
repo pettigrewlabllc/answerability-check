@@ -3,11 +3,14 @@ import { linksFor, verdictsFor } from '../core/analyse';
 import type { Link } from '../core/links';
 import { draftMapping, type Question } from '../core/mapping';
 import { questionsFromYaml, type AnalysedQuestion } from '../core/report';
-import { fileKind, loadSql, tableNameFromFile } from '../core/runner';
+import { loadFile, type LoadResult } from '../core/load';
+import { fileKind, tableNameFromFile } from '../core/runner';
 import { buildWorkspace, type Workspace } from '../core/workspace';
 import { getEngine } from './engine';
 
 export interface Loaded {
+  /** what happened to each file: notes on how it was read, or why it was skipped */
+  files: LoadResult[];
   ws: Workspace;
   links: Link[];
   tables: string[];
@@ -40,42 +43,54 @@ async function reset() {
   loadedNames = [];
 }
 
-async function finish(tables: string[], ddl: string | undefined, label: string): Promise<Loaded> {
+export type Progress = (file: string, i: number, n: number) => void;
+
+async function finish(tables: string[], ddl: string | undefined, label: string, files: LoadResult[]): Promise<Loaded> {
   const db = await getEngine();
   const ws = await buildWorkspace(tables.length ? db : undefined, tables, ddl);
   const links = await linksFor(ws, db);
-  return { ws, links, tables, ddl, label };
+  return { ws, links, tables, ddl, label, files };
 }
 
-export async function loadSample(id: SampleId): Promise<{ loaded: Loaded; questions: Question[] }> {
+export async function loadSample(id: SampleId, progress?: Progress): Promise<{ loaded: Loaded; questions: Question[] }> {
   await reset();
   const s = SAMPLES[id];
   const db = await getEngine();
   const base = import.meta.env.BASE_URL;
-  for (const f of s.files) {
+  const results: LoadResult[] = [];
+  for (const [i, f] of s.files.entries()) {
+    progress?.(f, i + 1, s.files.length);
     const buf = new Uint8Array(await (await fetch(`${base}${s.dir}/${f}`)).arrayBuffer());
     await db.registerFile(f, buf);
-    const t = tableNameFromFile(f);
-    await db.run(loadSql(t, f, 'csv'));
-    loadedNames.push(t);
+    const r = await loadFile(db, tableNameFromFile(f), f, 'csv', buf.byteLength);
+    results.push(r);
+    if (r.ok) loadedNames.push(r.table);
   }
   const ddl = s.ddl ? await (await fetch(`${base}${s.dir}/schema.sql`)).text() : undefined;
   const questions = questionsFromYaml(await (await fetch(`${base}${s.dir}/questions.yml`)).text());
-  return { loaded: await finish([...loadedNames], ddl, s.label), questions };
+  return { loaded: await finish([...loadedNames], ddl, s.label, results), questions };
 }
 
-export async function loadUserInput(files: File[], ddl: string): Promise<Loaded> {
+export async function loadUserInput(files: File[], ddl: string, progress?: Progress): Promise<Loaded> {
   await reset();
   const db = await getEngine();
-  for (const f of files) {
+  const results: LoadResult[] = [];
+  const used = new Set<string>();
+  for (const [i, f] of files.entries()) {
+    progress?.(f.name, i + 1, files.length);
     const kind = fileKind(f.name);
-    if (!kind) continue;
-    await db.registerFile(f.name, new Uint8Array(await f.arrayBuffer()));
-    const t = tableNameFromFile(f.name);
-    await db.run(loadSql(t, f.name, kind));
-    loadedNames.push(t);
+    // two files with the same base name (orders.csv, orders.json) get distinct tables
+    let t = tableNameFromFile(f.name);
+    for (let k = 2; used.has(t); k++) t = `${tableNameFromFile(f.name)}_${k}`;
+    if (kind) await db.registerHandle(f.name, f);
+    const r = await loadFile(db, t, f.name, kind, f.size);
+    results.push(r);
+    if (r.ok) {
+      used.add(t);
+      loadedNames.push(t);
+    }
   }
-  return finish([...loadedNames], ddl.trim() ? ddl : undefined, files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : 'definitions');
+  return finish([...loadedNames], ddl.trim() ? ddl : undefined, files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : 'definitions', results);
 }
 
 export async function draftAll(loaded: Loaded, questions: Question[]): Promise<Question[]> {
