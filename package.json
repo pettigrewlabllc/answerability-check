@@ -8,7 +8,7 @@
     "answerability-check": "./dist-cli/cli/index.js"
   },
   "scripts": {
-    "dev": "vite --port 3066 --strictPort",
+    "dev": "vite --port 3083 --strictPort",
     "build": "tsc -p tsconfig.json --noEmit && vite build && npm run build:cli",
     "build:cli": "tsc -p tsconfig.cli.json",
     "lint": "tsc -p tsconfig.json --noEmit",

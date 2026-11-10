@@ -129,7 +129,7 @@ export async function computeVerdict(
   const path: Hop[] = [];
   if (root) {
     const best = shortestPaths(root, edges(links));
-    const used = new Map<string, Edge>();
+    const used = new Map<string, { e: Edge; depth: number }>();
     for (const target of required) {
       if (target === root) continue;
       const p = best.get(target);
@@ -137,9 +137,10 @@ export async function computeVerdict(
         add({ code: 'NO_PATH', outcome: 'not_answerable', detail: `Nothing connects ${root} to ${target}. No shared key, and no attribute to match on.` });
         continue;
       }
-      for (const e of p.via) used.set(`${e.link.id}:${e.from}`, e);
+      p.via.forEach((e, depth) => used.set(`${e.link.id}:${e.from}`, { e, depth }));
     }
-    const hops = [...used.values()].sort((a, b) => a.link.id.localeCompare(b.link.id) || a.from.localeCompare(b.from));
+    // Walk outwards from the measure's table: nearest hops first, then by link id.
+    const hops = [...used.values()].sort((a, b) => a.depth - b.depth || a.e.link.id.localeCompare(b.e.link.id) || a.e.from.localeCompare(b.e.from)).map((x) => x.e);
     for (const e of hops) {
       let dc = e.dc;
       let filtered = false;

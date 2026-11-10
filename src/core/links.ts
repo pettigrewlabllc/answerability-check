@@ -438,8 +438,7 @@ function labelColumn(profiles: Map<string, TableProfile>, table: string): string
   if (!p) return undefined;
   return (
     p.columns.find((c) => c.format === 'free_text' && /name|title|label/i.test(c.column))?.column ??
-    p.columns.find((c) => c.format === 'free_text')?.column ??
-    p.columns.find((c) => /name/i.test(c.column) && c.format !== 'email')?.column
+    p.columns.find((c) => /name|title|label/i.test(c.column) && c.format !== 'email')?.column
   );
 }
 

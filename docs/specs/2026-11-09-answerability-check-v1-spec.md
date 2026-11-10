@@ -33,7 +33,7 @@ Two-answers metric comparison (B9), dbt YAML (B10), golden-record spec (B11), fu
 
 Standalone repo `answerability-check/` for now. The data-tools monorepo (`data-tools/`) is being set up by a parallel Join Receipt session; building inside it at the same time would collide on the shared core. Everything shared lives under `src/core/` with no web or Node imports, so it lifts into `data-tools/packages/core` later (ADR 0003).
 
-- **Web:** Vite + React 19 + Tailwind 4, DuckDB-Wasm (pinned). Dev port **3066** (free in the workspace port table; add it there).
+- **Web:** Vite + React 19 + Tailwind 4, DuckDB-Wasm (pinned). Dev port **3083** (free in the workspace port table; add it there).
 - **CLI:** Node ≥ 22, `@duckdb/node-api` (pinned).
 - **Core (pure TS):** DDL parser, schema model, link scoring, mapping, verdict engine, YAML writer. Takes a `QueryRunner` interface (`all(sql): Promise<Row[]>`) so web and CLI share every line of SQL.
 - **Tests:** Vitest. Core unit tests run against `@duckdb/node-api`.

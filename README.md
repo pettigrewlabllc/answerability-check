@@ -1,0 +1,93 @@
+# Answerability Check
+
+Ask the question first. Find out whether your data can answer it before anyone writes a query.
+
+You type a business question, like *how many active devices do we have across enterprise and consumer customers?* You give it files or table definitions. It tells you whether those tables can answer it, and if not, exactly where the chain breaks, with the match rate on every link and the rows that fall out. Everything lands in a `questions.yml` you can hand to whoever owns the system.
+
+Most KPI arguments aren't about SQL. Two teams both ran correct queries, and the systems underneath never shared a reliable key. My read is that you should find that out on day one, not in week six.
+
+## What it does
+
+1. **Load** CSV, Parquet or JSON files, paste `CREATE TABLE` statements (Postgres, ANSI, Snowflake and BigQuery types), or both. Files are read in your browser. Nothing leaves your machine.
+2. **Ask** up to five questions in plain words.
+3. **Check the reading.** The tool drafts what each question counts, which tables it touches, what it filters on and at what level. You fix it and confirm it. No verdict until you do.
+4. **Get a verdict** with reasons and the path it took:
+
+| Verdict | Means |
+|---|---|
+| Answerable | Every link on the path is a key that holds up in the data |
+| Looks answerable, not verified | The definitions say the tables connect. Without data, that's a claim, not a check |
+| Partly | Something's missing or leaks: a concept isn't held, a key drops rows, values need cleanup, or a join would double count |
+| Not without matching records | The only way across is an attribute like an email or a name, not an ID |
+| Not with these tables | The measure isn't held anywhere, nothing connects, or the link matches too few rows |
+
+5. **Download `questions.yml`**: questions, confirmed readings, verdicts, reasons, and the evidence for every link. Same inputs, same file, every time.
+
+## The demo worth clicking
+
+Load **US counties (real Census data)**. It's the 2023 county population estimates and the 2020 Census county area file.
+
+- *What is the population density of each US county?* Answerable. 3,135 of 3,144 counties join, and the tool names the 9 that don't.
+- *...of each Connecticut county?* Not with these tables. 0 of 9 rows match.
+
+Same files, same join. Connecticut swapped its 8 counties for 9 planning regions in 2022, so a 2023 file and a 2020 file agree everywhere except the one state you might be asking about. Neither file is wrong. The question decides whether the join works.
+
+The device fleet sample (made-up data) shows the PRD's own scenario: telemetry only knows an owner email, the CRM knows organizations, and the helpdesk calls its own IDs `account_id` too. Load it as definitions only and the helpdesk join looks fine. Load the data and it matches 0 rows.
+
+## Run it
+
+```bash
+npm install
+npm run dev          # web app on http://localhost:3083
+npm test             # 23 tests
+npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
+npm run build        # web build + CLI
+```
+
+CLI, same core as the web app:
+
+```bash
+node dist-cli/cli/index.js --data samples/us-counties --questions samples/us-counties/questions.yml --out result.yml
+node dist-cli/cli/index.js --ddl samples/device-fleet/schema.sql --questions samples/device-fleet/questions.yml
+```
+
+Questions without a confirmed reading get a drafted one and no verdict. Edit it, set `status: confirmed`, run again.
+
+## How well it works
+
+15 test cases, 6 modelled on documented public-data gaps (two run on the real Census files). Details in [`fixtures/ACCURACY.md`](fixtures/ACCURACY.md) and [`fixtures/README.md`](fixtures/README.md).
+
+| | Score |
+|---|---|
+| Tool | 15/15 |
+| Blind labeller (a separate model with the data, never shown the rules) agrees with the expected answers | 15/15 |
+| An LLM given only the table definitions | 8/15 (10/15 if "looks answerable" counts as answerable) |
+
+Two honest notes. The first run scored 14/15; the miss (counties joined by name alone) led to a general fix, but it was found on this fixture. And the LLM baseline does about as well as the tool wherever definitions are enough. Where it misses is exactly where data matters: the Connecticut break, keys that leak or break, and two systems using the same column name for different IDs. That's the point of the tool. Match rates come from SQL, and you can rerun every one of them: the evidence panel shows the query.
+
+## How it decides
+
+- **Links** between tables come from declared keys, matching names, matching formats (emails, UUIDs, fixed-width codes) and a seeded sample of overlapping values. Two adjacent fixed-width code columns can be glued into one key (`STATE` + `COUNTY` = `GEOID`).
+- **Strength is directional.** 99.7% of population rows find their county area; 97.3% of area rows find their population. The verdict judges each hop from the table the question starts at.
+- **Emails and names are attributes, not IDs.** A link on one is an entity-matching problem unless it's unique on the far side and nearly every row matches.
+- **Same name, different values** is flagged and never used as a path.
+- **Definitions alone can never say "answerable."** They can rule a question out, or show it needs entity matching. A yes needs data.
+
+Thresholds are in `src/core/links.ts` and written into every `questions.yml`.
+
+## What v1 doesn't do
+
+No model drafting yet (the rule-based draft is the only one). No Excel. No warehouse connections. It doesn't compute the metric, write dbt YAML, or run entity resolution. It tells you whether those are worth starting. Decisions are in [`docs/adr/`](docs/adr), the spec and both design reviews in [`docs/`](docs).
+
+## Layout
+
+```
+src/core/     pure TypeScript, no Node or browser imports: DDL parser, profiler, links, mapping, verdict, questions.yml
+src/engine/   DuckDB on Node (CLI, tests)
+src/web/      React + DuckDB-Wasm
+src/cli/      the CLI
+samples/      US counties (real Census data), device fleet (synthetic, seeded)
+fixtures/     15 accuracy cases, blind labels, LLM baseline
+```
+
+Census data is public domain (U.S. Census Bureau, Population Estimates Program 2023 and 2020 Gazetteer files).

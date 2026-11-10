@@ -7,7 +7,7 @@ export default defineConfig({
   publicDir: '../../samples',
   plugins: [react(), tailwindcss()],
   build: { outDir: '../../dist', emptyOutDir: true, target: 'es2022' },
-  server: { port: 3066, strictPort: true },
+  server: { port: 3083, strictPort: true },
   optimizeDeps: { exclude: ['@duckdb/duckdb-wasm'] },
   test: { root: '.', include: ['tests/**/*.test.ts'], testTimeout: 30000 },
 } as never);
