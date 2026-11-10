@@ -17,3 +17,23 @@ Six cases are modelled on documented public-data gaps: Connecticut's 2022 county
 - The cases are small and were written by the same session that wrote the rules. The blind labeller agreeing is a check on the labels, not proof the rules generalise.
 - The first run scored 14/15. Case 04 (counties joined by name alone) read "not answerable" because two free-text name columns were never paired. The fix (probe free text against free text) is general, but it was found on this fixture.
 - The baseline sees definitions only, so it can't verify anything. Where it misses, it's on the things only data shows: the Connecticut break, keys that leak or break, and two systems using the same column name for different IDs. On the cases where definitions are enough, it does about as well as the tool. That's the honest pitch: the tool earns its place on match rates and same-name-different-values, and makes the reasoning repeatable.
+
+## The drafted reading
+
+`npx tsx scripts/draft-accuracy.ts` drafts a reading from each question's text alone and compares it with the confirmed one (`DRAFT-ACCURACY.md`).
+
+| | Before (v1) | After the draft rewrite |
+|---|---|---|
+| Tuning set (15 fixture + 10 sample questions), reading right with no edits | 4/25 | 21/25 |
+| Held out (5 real FEC questions, never used to tune) | 1/5 | 2/5 |
+
+The tuning number is flattering by construction; the held-out one is the honest one, and it says the draft is a starting point you'll usually edit. That's why nothing gets a verdict until you confirm the reading.
+
+What the held-out misses show, left for v1.1 so the held-out set stays clean:
+- **Head nouns.** In "committee type" or "account tier", English puts the head last. The draft scored "committee" (a table) above "type" (a column) and broke the question out by committee name.
+- **Coded values.** "House" is stored as `H`. Matching words to values only finds exact text.
+- **Questions the files can't answer read as ones they can.** "How much did each corporate PAC raise?" drafted candidate receipts. A person spots it at the confirm step; the rules don't.
+
+## Held-out verdicts (FEC)
+
+`samples/fec-2024/expected.yml` was committed before the engine ran on the FEC files. First run: 4/5. The miss (committees per candidate) came from counting committees with no candidate at all (about 60%, mostly PACs) as failed matches. Empty keys now mean "not linked" and get their own note; after that general fix, 5/5.
