@@ -1,6 +1,8 @@
-# Look options (for Joel to pick)
+# Look options
 
-Same screen, same layout, four looks: the Connecticut question from the US counties sample, at 1280 and 390 px. Only colours, fonts and surfaces change. Preview any of them live with `?look=a`, `?look=b` or `?look=c` (for example `http://localhost:3083/?sample=counties&q=2&look=a`). Nothing switches until you pick.
+**Picked 2026-11-09: A, Terminal.** It's now the only look; the `?look=` preview switch was removed. Current screens are in `docs/screens/`. The table below is the record of what was compared.
+
+Same screen, same layout, four looks: the Connecticut question from the US counties sample, at 1280 and 390 px. Only colours, fonts and surfaces change.
 
 | | Desktop | Phone |
 |---|---|---|
