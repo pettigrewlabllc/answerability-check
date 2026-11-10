@@ -1,0 +1,6 @@
+# Expected verdicts, written before running anything on these files (2026-11-09).
+q1: answerable            # summary -> candidates on CAND_ID, one-to-one
+q2: answerable            # through the linkage table, or committees.CAND_ID
+q3: partly                # a candidate has several committees: receipts would be counted per committee (fan-out)
+q4: not_answerable        # these files hold candidate money, not committee receipts
+q5: answerable            # one table
