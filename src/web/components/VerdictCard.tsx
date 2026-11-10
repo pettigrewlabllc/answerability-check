@@ -14,7 +14,7 @@ export function VerdictCard({ verdict, onLink }: { verdict: Verdict; onLink: (id
   const issues = verdict.reasons.filter((r) => r.outcome !== 'info' && r.code !== 'PATH_OK');
   const notes = verdict.reasons.filter((r) => r.outcome === 'info');
   return (
-    <div className="rounded-md border-l-4 bg-white p-3" style={{ borderColor: TONE[verdict.outcome] }}>
+    <div className="rounded-md border-l-4 bg-card p-3" style={{ borderColor: TONE[verdict.outcome] }}>
       <p className="text-lg font-semibold" style={{ color: TONE[verdict.outcome] }}>
         {copy.verdict[verdict.outcome]}
       </p>
@@ -44,7 +44,7 @@ export function VerdictCard({ verdict, onLink }: { verdict: Verdict; onLink: (id
           {verdict.path.map((h) => (
             <li key={h.link + h.from} className="flex flex-wrap items-center gap-1 break-all">
               <span>{h.from}</span>
-              <button type="button" onClick={() => onLink(h.link)} className="rounded px-1.5 py-0.5 text-white" style={{ background: CLASS_COLOR[h.cls] }} title={copy.legend[h.cls]}>
+              <button type="button" onClick={() => onLink(h.link)} className="rounded px-1.5 py-0.5 text-paper" style={{ background: CLASS_COLOR[h.cls === 'none' ? 'broken' : h.cls] }} title={copy.legend[h.cls === 'none' ? 'broken' : h.cls]}>
                 {h.link}
                 {h.matched !== undefined ? ` ${Math.round(h.matched * 1000) / 10}%` : ''}
               </button>

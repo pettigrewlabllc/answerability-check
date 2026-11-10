@@ -7,10 +7,10 @@ const pct = (x: number) => `${(Math.round(x * 1000) / 10).toFixed(1)}%`;
 
 function Direction({ from, to, d, rows, matchedN, examples }: { from: string; to: string; d: DirectedClass; rows?: number; matchedN?: number; examples?: string[] }) {
   return (
-    <div className="rounded border border-line bg-white p-2.5">
+    <div className="rounded border border-line bg-card p-2.5">
       <p className="text-sm">
         <span className="font-mono text-xs">{from}</span> → <span className="font-mono text-xs">{to}</span>{' '}
-        <span className="ml-1 rounded px-1.5 py-0.5 text-xs text-white" style={{ background: CLASS_COLOR[d.cls] }}>
+        <span className="ml-1 rounded px-1.5 py-0.5 text-xs text-paper" style={{ background: CLASS_COLOR[d.cls] }}>
           {copy.legend[d.cls] ?? d.cls}
         </span>
       </p>
@@ -68,7 +68,7 @@ export function Evidence({ link, onClose }: { link: Link; onClose: () => void })
       {link.sql && (
         <details className="mt-2">
           <summary className="cursor-pointer text-xs text-muted">{copy.sqlLabel}</summary>
-          <pre className="mt-1 max-h-60 overflow-auto rounded bg-white p-2 text-[11px] leading-snug">{link.sql}</pre>
+          <pre className="mt-1 max-h-60 overflow-auto rounded bg-card p-2 text-[11px] leading-snug">{link.sql}</pre>
           <button
             type="button"
             className="mt-1 text-xs underline"

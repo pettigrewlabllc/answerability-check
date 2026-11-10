@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mapping, Question } from '../core/mapping';
 import { toYaml, type AnalysedQuestion } from '../core/report';
 import { Evidence } from './components/Evidence';
@@ -98,6 +98,20 @@ export function App() {
     URL.revokeObjectURL(a.href);
   };
 
+  // ?sample=counties&q=2 opens a sample straight to a question's verdict (for links and screenshots).
+  useEffect(() => {
+    const p = new URLSearchParams(location.search);
+    const sample = p.get('sample') as SampleId | null;
+    if (!sample || !['counties', 'fec', 'devices', 'devices-ddl'].includes(sample)) return;
+    const q = Math.max(0, Math.min(MAX_Q - 1, Number(p.get('q') ?? 1) - 1));
+    void pickSample(sample).then(() => {
+      setActive(q);
+      requestAnimationFrame(() => document.getElementById('step-4')?.scrollIntoView());
+    });
+    // run once on load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const activeQ = questions[active];
   const link = loaded?.links.find((l) => l.id === selectedLink);
   const anyVerdict = questions.some((q) => q.verdict);
@@ -108,19 +122,38 @@ export function App() {
         <h1 className="text-3xl font-bold tracking-tight">{copy.title}</h1>
         <p className="mt-2 max-w-2xl text-base">{copy.tagline}</p>
         <p className="mt-2 text-xs text-muted">{copy.privacy}</p>
+        {!loaded && (
+          <a
+            href="?sample=counties&q=2"
+            className="mt-5 block max-w-2xl rounded-md border-l-4 bg-card p-3 no-underline hover:shadow-sm"
+            style={{ borderColor: 'var(--color-broken)' }}
+          >
+            <span className="block text-sm font-medium">“{copy.exampleQuestion}”</span>
+            <span className="mt-1 block text-base font-semibold" style={{ color: 'var(--color-broken)' }}>
+              {copy.exampleVerdict}
+            </span>
+            <span className="mt-0.5 block text-sm">{copy.exampleReason}</span>
+            <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className="rounded bg-ink px-2 py-1 font-medium text-paper">{copy.exampleOpen}</span>
+              <span className="text-muted">{copy.exampleNote}</span>
+            </span>
+          </a>
+        )}
       </header>
 
       {error && (
-        <p role="alert" className="mb-4 rounded border border-broken/40 bg-white p-3 text-sm text-broken">
+        <p role="alert" className="mb-4 rounded border border-broken/40 bg-card p-3 text-sm text-broken">
           {error}
         </p>
       )}
 
       <Step n={1} title={copy.loadHeading} help={copy.loadHelp} done={!!loaded}>
+        {!loaded && <p className="mb-2 text-sm font-medium">{copy.sampleTapHelp}</p>}
         <div className="flex flex-wrap gap-2">
           {(
             [
               ['counties', copy.sampleCounties, copy.sampleCountiesNote],
+              ['fec', copy.sampleFec, copy.sampleFecNote],
               ['devices', copy.sampleDevices, copy.sampleDevicesNote],
               ['devices-ddl', copy.sampleDevicesDdl, copy.sampleDevicesDdlNote],
             ] as [SampleId, string, string][]
@@ -130,7 +163,7 @@ export function App() {
               type="button"
               disabled={!!busy}
               onClick={() => pickSample(id)}
-              className="w-full rounded-md border border-line bg-white p-3 text-left hover:border-ink disabled:opacity-50 sm:w-[calc(33.333%-0.34rem)]"
+              className="w-full rounded-md border border-line bg-card p-3 text-left hover:border-ink disabled:opacity-50 sm:w-[calc(50%-0.25rem)]"
             >
               <span className="block text-sm font-semibold">{label}</span>
               <span className="mt-0.5 block text-xs text-muted">{note}</span>
@@ -147,7 +180,7 @@ export function App() {
                 e.preventDefault();
                 setFiles([...e.dataTransfer.files]);
               }}
-              className="flex h-28 w-full items-center justify-center rounded-md border border-dashed border-line bg-white p-3 text-center text-sm text-muted hover:border-ink"
+              className="flex h-28 w-full items-center justify-center rounded-md border border-dashed border-line bg-card p-3 text-center text-sm text-muted hover:border-ink"
             >
               {files.length ? files.map((f) => f.name).join(', ') : copy.dropFiles}
             </button>
@@ -158,18 +191,20 @@ export function App() {
             onChange={(e) => setDdl(e.target.value)}
             placeholder={copy.pasteDdl}
             spellCheck={false}
-            className="h-28 w-full rounded-md border border-line bg-white p-2 font-mono text-xs"
+            className="h-28 w-full rounded-md border border-line bg-card p-2 font-mono text-xs"
           />
         </div>
-        <button type="button" disabled={!!busy || (!files.length && !ddl.trim())} onClick={loadOwn} className="mt-2 rounded bg-ink px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40">
+        {(files.length > 0 || ddl.trim().length > 0) && (
+        <button type="button" disabled={!!busy} onClick={loadOwn} className="mt-2 rounded bg-ink px-3 py-1.5 text-sm font-medium text-paper disabled:opacity-40">
           {copy.readDdl}
         </button>
+        )}
         {busy && <p className="mt-2 text-sm text-muted">{busy}</p>}
         {loaded && (
           <div className="mt-4">
             <ul className="flex flex-wrap gap-2 text-xs">
               {loaded.ws.schema.tables.map((t) => (
-                <li key={t.name} className="rounded border border-line bg-white px-2 py-1">
+                <li key={t.name} className="rounded border border-line bg-card px-2 py-1">
                   <span className="font-mono">{t.name}</span>
                   <span className="text-muted">
                     {' · '}
@@ -206,7 +241,7 @@ export function App() {
                   placeholder={i === 0 ? copy.askPlaceholder : ''}
                   aria-label={`Question ${i + 1}`}
                   onChange={(e) => setQuestions((qs) => qs.map((x, j) => (j === i ? { id: x.id, text: e.target.value } : x)))}
-                  className="min-w-0 flex-1 rounded border border-line bg-white px-2 py-1.5 text-sm"
+                  className="min-w-0 flex-1 rounded border border-line bg-card px-2 py-1.5 text-sm"
                 />
                 {questions.length > 1 && (
                   <button type="button" className="text-xs text-muted underline" onClick={() => setQuestions((qs) => qs.filter((_, j) => j !== i))}>
@@ -226,7 +261,7 @@ export function App() {
                 {copy.addQuestion}
               </button>
             )}
-            <button type="button" disabled={!!busy || !questions.some((q) => q.text.trim())} onClick={draft} className="rounded bg-ink px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40">
+            <button type="button" disabled={!!busy || !questions.some((q) => q.text.trim())} onClick={draft} className="rounded bg-ink px-3 py-1.5 text-sm font-medium text-paper disabled:opacity-40">
               {copy.draft}
             </button>
           </div>
@@ -263,7 +298,7 @@ export function App() {
                     role="tab"
                     aria-selected={i === active}
                     onClick={() => setActive(i)}
-                    className={`max-w-full truncate rounded-full border px-3 py-1 text-xs ${i === active ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}
+                    className={`max-w-full truncate rounded-full border px-3 py-1 text-xs ${i === active ? 'border-ink bg-ink text-paper' : 'border-line bg-card'}`}
                   >
                     {q.id.toUpperCase()} · {q.verdict ? copy.verdict[q.verdict.outcome] : '…'}
                   </button>
@@ -273,7 +308,7 @@ export function App() {
                 <div className="space-y-4">
                   <p className="text-sm font-medium">{activeQ.text}</p>
                   {activeQ.verdict ? <VerdictCard verdict={activeQ.verdict} onLink={showLink} /> : <p className="text-sm text-muted">{copy.verdictWaiting}</p>}
-                  <div className="rounded-md border border-line bg-white p-3">
+                  <div className="rounded-md border border-line bg-card p-3">
                     <h3 className="text-sm font-semibold">{copy.graphHeading}</h3>
                     <p className="text-xs text-muted">{copy.graphHelp}</p>
                     <Graph schema={loaded.ws.schema} links={loaded.links} path={activeQ.verdict?.path ?? []} selected={selectedLink} onSelect={showLink} />
@@ -282,7 +317,7 @@ export function App() {
                 </div>
               )}
               <div className="mt-6">
-                <button type="button" onClick={download} className="rounded bg-ink px-3 py-2 text-sm font-medium text-white">
+                <button type="button" onClick={download} className="rounded bg-ink px-3 py-2 text-sm font-medium text-paper">
                   {copy.download}
                 </button>
                 <p className="mt-1 text-xs text-muted">{copy.downloadHelp}</p>
@@ -292,7 +327,21 @@ export function App() {
         </Step>
       )}
 
-      <footer className="border-t border-line pt-4 text-xs text-muted">{copy.footer}</footer>
+      {!loaded && (
+        <section className="border-t border-line py-6 text-muted" aria-label={copy.laterSteps}>
+          <p className="text-xs">{copy.laterSteps}</p>
+          <ol className="mt-1 space-y-1 text-base font-semibold opacity-60">
+            <li>{copy.askHeading}</li>
+            <li>{copy.readHeading}</li>
+            <li>{copy.verdictHeading}</li>
+          </ol>
+        </section>
+      )}
+
+      <footer className="border-t border-line pt-4 text-xs text-muted">
+        <p>{copy.footer}</p>
+        <p className="mt-1">{copy.maker}</p>
+      </footer>
     </div>
   );
 }

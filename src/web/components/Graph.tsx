@@ -55,7 +55,10 @@ export function Graph({ schema, links, path, selected, onSelect }: { schema: Sch
           const qy = my + (dx / len) * bend;
           const heavy = onPath.has(l.id);
           const sel = selected === l.id;
-          const color = CLASS_COLOR[l.class];
+          // On the question's path, a hop is drawn as it behaves for this question (a filter can break a key).
+          const hop = path.find((h) => h.link === l.id);
+          const cls = hop ? (hop.cls === 'none' ? 'broken' : hop.cls) : l.class;
+          const color = CLASS_COLOR[cls];
           const d = `M ${a.x} ${a.y} Q ${qx} ${qy} ${b.x} ${b.y}`;
           return (
             <g key={l.id} className="cursor-pointer" onClick={() => onSelect(l.id)}>
@@ -64,7 +67,7 @@ export function Graph({ schema, links, path, selected, onSelect }: { schema: Sch
                 d={d}
                 stroke={color}
                 strokeWidth={sel ? 5 : heavy ? 4 : 1.75}
-                strokeDasharray={l.class === 'name_collision' ? '4 4' : l.class === 'entity_match' ? '9 4' : undefined}
+                strokeDasharray={cls === 'name_collision' ? '4 4' : cls === 'entity_match' ? '9 4' : undefined}
                 fill="none"
                 opacity={path.length && !heavy && !sel ? 0.35 : 1}
               >
@@ -83,7 +86,7 @@ export function Graph({ schema, links, path, selected, onSelect }: { schema: Sch
           const lit = pathTables.has(n);
           return (
             <g key={n}>
-              <rect x={p.x - w / 2} y={p.y - 18} width={w} height={36} rx={6} fill="white" stroke={lit ? 'var(--color-ink)' : 'var(--color-line)'} strokeWidth={lit ? 2 : 1} />
+              <rect x={p.x - w / 2} y={p.y - 18} width={w} height={36} rx={6} fill="var(--color-card)" stroke={lit ? 'var(--color-ink)' : 'var(--color-line)'} strokeWidth={lit ? 2 : 1} />
               <text x={p.x} y={p.y - 2} textAnchor="middle" className="fill-ink font-mono text-[12px]">
                 {n}
               </text>

@@ -3,10 +3,12 @@
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-display: var(--font-sans);
   --color-ink: #17201c;
   --color-muted: #5b6660;
   --color-line: #d9dfdb;
   --color-paper: #f7f8f6;
+  --color-card: #ffffff;
   --color-key: #1f7a4d;
   --color-declared: #2f5f9e;
   --color-weak: #b26a00;
@@ -19,4 +21,67 @@
 body {
   background: var(--color-paper);
   color: var(--color-ink);
+}
+h1, h2 {
+  font-family: var(--font-display);
+}
+
+/*
+ * Look options for Joel to pick from (?look=a|b|c). Only colours, fonts and surfaces change;
+ * the layout is the same in all of them. The default above stays until he picks.
+ */
+
+/* A. Terminal: the pettigrewlab.com home tone. Dark ink, emerald, monospace headings. */
+:root[data-look='a'] {
+  --color-ink: #e6efe9;
+  --color-muted: #8ea398;
+  --color-line: #26332d;
+  --color-paper: #0b100e;
+  --color-card: #121a16;
+  --color-key: #34d399;
+  --color-declared: #60a5fa;
+  --color-weak: #f59e0b;
+  --color-broken: #f87171;
+  --color-entity: #c084fc;
+  --color-m2m: #fb923c;
+  --color-collision: #6b7d74;
+  --font-display: var(--font-mono);
+}
+
+/* B. Blueprint: drafting paper. Grid background, navy ink, monospace labels. */
+:root[data-look='b'] {
+  --color-ink: #0f2a4a;
+  --color-muted: #4d6584;
+  --color-line: #b7c6da;
+  --color-paper: #eef3f9;
+  --color-card: #f8fbff;
+  --color-key: #11795a;
+  --color-declared: #1d5fb8;
+  --color-weak: #b8740a;
+  --color-broken: #c0392b;
+  --color-entity: #6d3fb0;
+  --color-m2m: #a55a10;
+  --color-collision: #8796a8;
+  --font-display: var(--font-mono);
+}
+:root[data-look='b'] body {
+  background-image: linear-gradient(#dbe5f1 1px, transparent 1px), linear-gradient(90deg, #dbe5f1 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* C. Ledger: an audit notebook. Warm paper, serif headings, ruled cards. */
+:root[data-look='c'] {
+  --color-ink: #1f1b14;
+  --color-muted: #6b6152;
+  --color-line: #ddd2bf;
+  --color-paper: #f6f1e7;
+  --color-card: #fffcf5;
+  --color-key: #2f6b3a;
+  --color-declared: #2b4f7a;
+  --color-weak: #a86a12;
+  --color-broken: #a3311f;
+  --color-entity: #6c3a7d;
+  --color-m2m: #9a5418;
+  --color-collision: #9b9283;
+  --font-display: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
 }

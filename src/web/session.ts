@@ -15,10 +15,15 @@ export interface Loaded {
   label: string;
 }
 
-export type SampleId = 'counties' | 'devices' | 'devices-ddl';
+export type SampleId = 'counties' | 'fec' | 'devices' | 'devices-ddl';
 
 const SAMPLES: Record<SampleId, { dir: string; files: string[]; ddl?: boolean; label: string }> = {
   counties: { dir: 'us-counties', files: ['county_population_2023.csv', 'county_gazetteer_2020.csv', 'state_population_2023.csv'], label: 'US counties' },
+  fec: {
+    dir: 'fec-2024',
+    files: ['candidate_summary.csv', 'candidates.csv', 'committees.csv', 'candidate_committee_linkage.csv'],
+    label: 'FEC 2024',
+  },
   devices: {
     dir: 'device-fleet',
     files: ['device_telemetry.csv', 'crm_contacts.csv', 'crm_accounts.csv', 'crm_organizations.csv', 'consumer_users.csv', 'support_tickets.csv'],

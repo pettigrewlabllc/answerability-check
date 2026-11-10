@@ -16,7 +16,7 @@ function bindingValue(c: Concept): string {
 
 function BindingSelect({ schema, value, onChange, allowTable = true }: { schema: Schema; value: string; onChange: (v: string) => void; allowTable?: boolean }) {
   return (
-    <select className="min-w-0 flex-1 rounded border border-line bg-white px-2 py-1.5 text-sm" value={value} onChange={(e) => onChange(e.target.value)} aria-label={copy.binding}>
+    <select className="min-w-0 flex-1 rounded border border-line bg-card px-2 py-1.5 text-sm" value={value} onChange={(e) => onChange(e.target.value)} aria-label={copy.binding}>
       <option value="">…</option>
       {schema.tables.map((t) => (
         <optgroup key={t.name} label={t.name}>
@@ -45,7 +45,7 @@ function ConceptRow<T extends Concept>({ label, c, schema, onChange, onRemove, e
     <div className="flex flex-col gap-1.5 border-t border-line py-2 first:border-t-0 sm:flex-row sm:items-center sm:gap-2">
       <span className="w-24 shrink-0 text-xs font-medium uppercase text-muted">{label}</span>
       <input
-        className="w-full rounded border border-line bg-white px-2 py-1.5 text-sm sm:w-40"
+        className="w-full rounded border border-line bg-card px-2 py-1.5 text-sm sm:w-40"
         value={c.concept}
         aria-label={copy.concept}
         onChange={(e) => onChange({ ...c, concept: e.target.value })}
@@ -54,7 +54,7 @@ function ConceptRow<T extends Concept>({ label, c, schema, onChange, onRemove, e
       {extra}
       {c.status === 'derivable' && (
         <input
-          className="w-full rounded border border-line bg-white px-2 py-1.5 text-sm sm:w-48"
+          className="w-full rounded border border-line bg-card px-2 py-1.5 text-sm sm:w-48"
           placeholder={copy.derivableFrom}
           value={c.from ?? ''}
           onChange={(e) => onChange({ ...c, from: e.target.value })}
@@ -86,7 +86,7 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
       ...(['entities', 'filters', 'grain'] as Role[]).flatMap((r) => mapping[r].map((c): [string, string] => [labels[r], show(c)])),
     ];
     return (
-      <div className="flex flex-col gap-2 rounded-md border border-line bg-white/60 p-3 sm:flex-row sm:items-start">
+      <div className="flex flex-col gap-2 rounded-md border border-line bg-card/60 p-3 sm:flex-row sm:items-start">
         <dl className="min-w-0 flex-1 space-y-0.5 text-xs">
           {parts.map(([k, v], i) => (
             <div key={i} className="flex gap-2">
@@ -103,7 +103,7 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
   }
 
   return (
-    <div className="rounded-md border border-line bg-white/60 p-3">
+    <div className="rounded-md border border-line bg-card/60 p-3">
       {mapping.drafted_by === 'rules' && <p className="mb-2 text-xs text-muted">{copy.draftedByRules}</p>}
       <ConceptRow
         label={copy.roleMeasure}
@@ -112,7 +112,7 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
         onChange={(c) => set({ measure: c })}
         extra={
           <select
-            className="rounded border border-line bg-white px-2 py-1.5 text-sm"
+            className="rounded border border-line bg-card px-2 py-1.5 text-sm"
             aria-label={copy.measureKind}
             value={mapping.measure.kind}
             onChange={(e) => set({ measure: { ...mapping.measure, kind: e.target.value as MeasureKind } })}
@@ -138,7 +138,7 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
               extra={
                 role === 'filters' ? (
                   <input
-                    className="w-full rounded border border-line bg-white px-2 py-1.5 text-sm sm:w-32"
+                    className="w-full rounded border border-line bg-card px-2 py-1.5 text-sm sm:w-32"
                     placeholder={copy.filterValue}
                     value={(c as Filter).value ?? ''}
                     onChange={(e) => {
@@ -164,7 +164,7 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
           type="button"
           disabled={!!problem}
           onClick={onConfirm}
-          className="rounded bg-ink px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded bg-ink px-3 py-1.5 text-sm font-medium text-paper disabled:cursor-not-allowed disabled:opacity-40"
         >
           {copy.confirm}
         </button>
