@@ -24,7 +24,7 @@ async function tables(defs: Record<string, string>) {
 const ev = (o: Partial<DataEvidence>): DataEvidence => ({
   rows_a: 100, rows_b: 100, distinct_a: 100, distinct_b: 100, uniq_a: 1, uniq_b: 1,
   containment_a_in_b: 1, containment_b_in_a: 1, matched_rows_a: 1, matched_rows_b: 1,
-  matched_rows_a_n: 100, matched_rows_b_n: 100, unmatched_examples_a: [], unmatched_examples_b: [], ...o,
+  matched_rows_a_n: 100, matched_rows_b_n: 100, null_rows_a: 0, null_rows_b: 0, unmatched_examples_a: [], unmatched_examples_b: [], ...o,
 });
 
 describe('directedClass', () => {
@@ -103,6 +103,24 @@ describe('links on real tables', () => {
 });
 
 describe('verdict rules', () => {
+  it('empty keys are "not linked", not failed matches', async () => {
+    const ws = await tables({
+      people: `SELECT range + 1 AS person_id, 'P' || range AS person_name FROM range(50)`,
+      committees: `SELECT range AS cmte_id, CASE WHEN range < 30 THEN range % 50 + 1 ELSE NULL END AS person_id FROM range(100)`,
+    });
+    const links = await linksFor(ws, db);
+    const l = links.find((x) => x.a.columns[0] === 'person_id' || x.b.columns[0] === 'person_id')!;
+    const m: Mapping = {
+      status: 'confirmed', drafted_by: 'person',
+      measure: { concept: 'committees', kind: 'count_distinct', status: 'bound', binding: 'committees.cmte_id' },
+      entities: [], filters: [], grain: [{ concept: 'person', status: 'bound', binding: 'people.person_name' }],
+    };
+    const v = await computeVerdict(m, links, 'data', db);
+    expect(v.outcome).toBe('answerable');
+    expect(v.reasons.find((r) => r.code === 'NULL_KEYS')!.detail).toContain('70 of 100');
+    void l;
+  });
+
   it('a filter can break a link that works overall', async () => {
     const ws = await tables({
       facts: `SELECT * FROM (VALUES ('a','east',10),('b','east',20),('c','west',30),('d','west',40)) t(code, region, n)`,

@@ -35,6 +35,9 @@ export interface DataEvidence {
   matched_rows_b: number;
   matched_rows_a_n: number;
   matched_rows_b_n: number;
+  /** rows with no key at all (null or empty); excluded from the match share */
+  null_rows_a: number;
+  null_rows_b: number;
   /** after the normalisation named in needs_normalisation, if any */
   normalised_matched_rows_a?: number;
   normalised_matched_rows_b?: number;
@@ -165,7 +168,7 @@ function attrKind(name: string): 'email' | 'phone' | undefined {
 
 /** A low-cardinality category (country, plan, status): shared values aren't a link between records. */
 function categorical(p?: ColumnProfile): boolean {
-  return !!p && p.distinct <= 50 && p.uniq < 0.05;
+  return !!p && p.distinct <= 200 && p.uniq < 0.05;
 }
 
 interface Candidate {
@@ -242,7 +245,9 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
           const declared =
             (ca.references?.table.toLowerCase() === B.name.toLowerCase() && ca.references.column.toLowerCase() === cb.name.toLowerCase()) ||
             (cb.references?.table.toLowerCase() === A.name.toLowerCase() && cb.references.column.toLowerCase() === ca.name.toLowerCase());
-          if (!declared && (categorical(pa) || categorical(pb))) continue;
+          // Two category columns (state, party, plan) sharing values isn't a link between records.
+          // One category column against a unique one can be (a fact's state code to a states table).
+          if (!declared && categorical(pa) && categorical(pb)) continue;
           // With definitions only, two email (or phone) columns are an attribute match even if named differently.
           const sameAttr = !pa && !pb && !!attrKind(ca.name) && attrKind(ca.name) === attrKind(cb.name);
           const nameMatch = sameAttr || (namesMatch(A.name, ca.name, B.name, cb.name) && keyLike(ca, pa) && keyLike(cb, pb));
@@ -322,10 +327,13 @@ async function measure(db: QueryRunner, a: Side, b: Side, norm?: 'lower_trim' | 
     uniq_b: n('nonnull_b') ? r4(n('distinct_b') / n('nonnull_b')) : 0,
     containment_a_in_b: n('distinct_a') ? r4(n('distinct_a_in_b') / n('distinct_a')) : 0,
     containment_b_in_a: n('distinct_b') ? r4(n('distinct_b_in_a') / n('distinct_b')) : 0,
-    matched_rows_a: n('rows_a') ? r4(n('rows_a_matched') / n('rows_a')) : 0,
-    matched_rows_b: n('rows_b') ? r4(n('rows_b_matched') / n('rows_b')) : 0,
+    // Share of rows that HAVE a key and find a match. An empty key means "not linked", not "broken".
+    matched_rows_a: n('nonnull_a') ? r4(n('rows_a_matched') / n('nonnull_a')) : 0,
+    matched_rows_b: n('nonnull_b') ? r4(n('rows_b_matched') / n('nonnull_b')) : 0,
     matched_rows_a_n: n('rows_a_matched'),
     matched_rows_b_n: n('rows_b_matched'),
+    null_rows_a: n('rows_a') - n('nonnull_a'),
+    null_rows_b: n('rows_b') - n('nonnull_b'),
   };
 }
 

@@ -85,9 +85,14 @@ for (const it of items) {
   scores.push({ id: it.id, question: it.question, measure, measureTable, kind, grain, filters, notes });
 }
 
-const n = scores.length;
-const count = (k: keyof Score) => scores.filter((s) => s[k] === true).length;
-const all = scores.filter((s) => s.measure && s.kind && s.grain && s.filters).length;
+// The FEC sample is held out: the draft rules were never tuned on it.
+const HELD = (s: Score) => s.id.startsWith('fec-2024/');
+const tuned = scores.filter((s) => !HELD(s));
+const held = scores.filter(HELD);
+const n = tuned.length;
+const count = (k: keyof Score, set = tuned) => set.filter((s) => s[k] === true).length;
+const allRight = (set: Score[]) => set.filter((s) => s.measure && s.kind && s.grain && s.filters).length;
+const all = allRight(tuned);
 const lines = [
   '# Draft accuracy',
   '',
@@ -102,11 +107,13 @@ const lines = [
   `| Value filters | ${count('filters')}/${n} |`,
   `| Whole reading right, no edits needed | **${all}/${n}** |`,
   '',
+  `**Held out** (real FEC files, never used to tune the draft): what it counts ${count('measure', held)}/${held.length}, how ${count('kind', held)}/${held.length}, broken out by ${count('grain', held)}/${held.length}, value filters ${count('filters', held)}/${held.length}, whole reading right **${allRight(held)}/${held.length}**.`,
+  '',
   '## Misses',
   '',
   ...scores.filter((s) => s.notes.length).map((s) => `- **${s.id}** "${s.question}": ${s.notes.join('; ')}`),
   '',
 ];
 writeFileSync(join(ROOT, 'fixtures', 'DRAFT-ACCURACY.md'), lines.join('\n'));
-console.log(lines.slice(4, 12).join('\n'));
+console.log(lines.slice(4, 14).join('\n'));
 for (const s of scores) if (s.notes.length) console.log(`- ${s.id}: ${s.notes.join('; ')}`);

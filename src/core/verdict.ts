@@ -25,7 +25,8 @@ export type ReasonCode =
   | 'NO_DATA'
   | 'PATH_OK'
   | 'DROPS_ROWS'
-  | 'NATURAL_KEY';
+  | 'NATURAL_KEY'
+  | 'NULL_KEYS';
 
 export interface Reason {
   code: ReasonCode;
@@ -156,7 +157,7 @@ export async function computeVerdict(
         ev.containment_a_in_b = Math.max(e.link.data.containment_a_in_b, e.link.data.containment_b_in_a);
         dc = directedClass('a', { declared: false, nameMatch: false }, e.link.attribute, ev, undefined, t);
         filtered = true;
-        const drivingRows = ev.rows_a;
+        const drivingRows = ev.rows_a - ev.null_rows_a;
         const matchedN = ev.matched_rows_a_n;
         if (CLASS_RANK[dc.cls] > CLASS_RANK['weak'] || dc.cls === 'none') {
           add({
@@ -174,9 +175,19 @@ export async function computeVerdict(
       const ev = e.link.data;
       const fromA = e.link.a.table === e.from;
       const matchedN = ev ? (fromA ? ev.matched_rows_a_n : ev.matched_rows_b_n) : 0;
-      const rowsN = ev ? (fromA ? ev.rows_a : ev.rows_b) : 0;
+      const nullsN = ev ? (fromA ? ev.null_rows_a : ev.null_rows_b) : 0;
+      const rowsN = ev ? (fromA ? ev.rows_a : ev.rows_b) - nullsN : 0;
       const examples = ev ? (fromA ? ev.unmatched_examples_a : ev.unmatched_examples_b) : [];
-      const rate = dc.matched !== undefined ? `${matchedN.toLocaleString('en-US')} of ${rowsN.toLocaleString('en-US')} ${e.from} rows (${pct(dc.matched)})` : '';
+      const rate = dc.matched !== undefined ? `${matchedN.toLocaleString('en-US')} of ${rowsN.toLocaleString('en-US')} ${e.from} rows with a key (${pct(dc.matched)})` : '';
+      if (ev && nullsN > 0 && !filtered) {
+        const col = (fromA ? e.link.a : e.link.b).columns.join(' + ');
+        add({
+          code: 'NULL_KEYS',
+          outcome: 'info',
+          link: e.link.id,
+          detail: `${nullsN.toLocaleString('en-US')} of ${(rowsN + nullsN).toLocaleString('en-US')} ${e.from} rows have no ${col} at all, so they can't be tied to ${e.to}. That's fine if they're outside the question. If they belong in it, the answer comes up short.`,
+        });
+      }
       switch (dc.cls) {
         case 'key':
           if (dc.natural_key) add({ code: 'NATURAL_KEY', outcome: 'info', link: e.link.id, detail: `${label} joins on an attribute, not an ID, but here it behaves like a key: ${rate} match.` });
