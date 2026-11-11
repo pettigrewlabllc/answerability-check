@@ -6,11 +6,13 @@ import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { linksFor, verdictsFor } from '../core/analyse.js';
 import { draftMapping } from '../core/mapping.js';
+import { draftWithModel } from '../core/model-draft.js';
 import { questionsFromYaml, toYaml } from '../core/report.js';
 import { isExcel } from '../core/excel.js';
 import { loadFile, loadWorkbook } from '../core/load.js';
 import { fileKind, tableNameFromFile } from '../core/runner.js';
 import { buildWorkspace } from '../core/workspace.js';
+import { DEFAULT_MODEL, geminiComplete } from '../engine/gemini.js';
 import { nodeRunner } from '../engine/node.js';
 
 const HELP = `answerability-check: can your data answer the question?
@@ -24,6 +26,9 @@ Options:
   --ddl <file>        CREATE TABLE statements (Postgres/ANSI, Snowflake, BigQuery types)
   --questions <file>  questions.yml with questions and, ideally, confirmed readings
   --out <file>        where to write the result (default: print to stdout)
+  --draft-with-model  draft readings with Gemini instead of the rules (needs GEMINI_API_KEY;
+                      sends table and column names and a few example values, never rows)
+  --model <name>      which Gemini model (default ${DEFAULT_MODEL})
 
 Questions without a confirmed reading get a drafted one and no verdict.
 Edit the reading, set status: confirmed, and run again.`;
@@ -35,6 +40,8 @@ async function main() {
       ddl: { type: 'string' },
       questions: { type: 'string' },
       out: { type: 'string' },
+      'draft-with-model': { type: 'boolean' },
+      model: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -80,8 +87,22 @@ async function main() {
   for (const p of ws.problems) console.error(`ddl statement ${p.statement}: ${p.message}`);
   if (!existsSync(resolve(values.questions))) throw new Error(`no such file: ${values.questions}`);
   const questions = questionsFromYaml(readFileSync(resolve(values.questions), 'utf8'));
+  const key = process.env.GEMINI_API_KEY;
+  if (values['draft-with-model'] && !key) throw new Error('--draft-with-model needs GEMINI_API_KEY set');
+  const complete = values['draft-with-model'] && key ? geminiComplete(key, values.model) : undefined;
   for (const q of questions) {
-    if (!q.mapping) q.mapping = await draftMapping(q.text, ws.schema, ws.profiles, tables.length ? db : undefined);
+    if (q.mapping) continue;
+    if (complete) {
+      try {
+        const { mapping, dropped } = await draftWithModel(q.text, ws.schema, ws.profiles, complete, tables.length ? db : undefined);
+        if (dropped.length) console.error(`${q.id}: the model named things that aren't here, marked not held: ${dropped.join(', ')}`);
+        q.mapping = mapping;
+        continue;
+      } catch (e) {
+        console.error(`${q.id}: model draft failed (${e instanceof Error ? e.message : e}), using the rules`);
+      }
+    }
+    q.mapping = await draftMapping(q.text, ws.schema, ws.profiles, tables.length ? db : undefined);
   }
   const links = await linksFor(ws, db);
   const analysed = await verdictsFor(ws, questions, links, db);

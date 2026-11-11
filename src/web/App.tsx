@@ -32,6 +32,25 @@ export function App() {
   const [questions, setQuestions] = useState<AnalysedQuestion[]>([{ id: 'q1', text: '' }]);
   const [active, setActive] = useState(0);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  // An opt-in Gemini key for drafting. Kept in sessionStorage only, so it goes when the tab closes.
+  const [geminiKey, setGeminiKeyState] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('ac.geminiKey') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const setGeminiKey = (k: string) => {
+    setGeminiKeyState(k);
+    try {
+      if (k) sessionStorage.setItem('ac.geminiKey', k);
+      else sessionStorage.removeItem('ac.geminiKey');
+    } catch {
+      // storage blocked: the key lives in memory for this visit
+    }
+  };
+  const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const noteFor = (id: string, note: string) => setDraftNotes((n) => ({ ...n, [id]: note }));
   const [selectedLink, setSelectedLink] = useState<string | undefined>();
   const fileInput = useRef<HTMLInputElement>(null);
   const evidenceRef = useRef<HTMLDivElement>(null);
@@ -99,7 +118,8 @@ export function App() {
     guard(copy.draft, async () => {
       if (!loaded) return;
       const qs = questions.filter((q) => q.text.trim()).map((q) => ({ id: q.id, text: q.text.trim(), mapping: q.mapping }));
-      await recompute(loaded, await draftAll(loaded, qs));
+      setDraftNotes({});
+      await recompute(loaded, await draftAll(loaded, qs, geminiKey.trim() || undefined, noteFor));
     });
 
   const editMapping = (i: number, m: Mapping) => setQuestions((qs) => qs.map((q, j) => (j === i ? { ...q, mapping: m, verdict: undefined } : q)));
@@ -309,6 +329,22 @@ export function App() {
               {copy.draft}
             </button>
           </div>
+          <details className="mt-3 max-w-xl text-sm" open={!!geminiKey}>
+            <summary className="cursor-pointer text-muted">{copy.modelToggle}</summary>
+            <p className="mt-1 text-xs text-muted">{copy.modelHelp}</p>
+            <label className="mt-2 block text-xs text-muted">
+              {copy.modelKey}
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={geminiKey}
+                onChange={(e) => setGeminiKey(e.target.value)}
+                className="mt-1 block w-full rounded border border-line bg-card px-2 py-1.5 font-mono text-sm text-ink"
+              />
+            </label>
+            <p className="mt-1 text-xs text-muted">{copy.modelKeyNote}</p>
+          </details>
         </Step>
       )}
 
@@ -320,7 +356,7 @@ export function App() {
                 q.mapping && (
                   <div key={q.id}>
                     <p className="mb-1 text-sm font-medium">{q.text}</p>
-                    <MappingEditor mapping={q.mapping} schema={loaded.ws.schema} onChange={(m) => editMapping(i, m)} onConfirm={() => confirm(i)} />
+                    <MappingEditor mapping={q.mapping} schema={loaded.ws.schema} onChange={(m) => editMapping(i, m)} onConfirm={() => confirm(i)} note={draftNotes[q.id]} />
                   </div>
                 ),
             )}

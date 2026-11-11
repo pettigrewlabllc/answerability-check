@@ -2,8 +2,9 @@
 import { linksFor, verdictsFor } from '../core/analyse';
 import type { Link } from '../core/links';
 import { draftMapping, type Question } from '../core/mapping';
+import { draftWithModel } from '../core/model-draft';
+import { copy } from './copy';
 import { questionsFromYaml, type AnalysedQuestion } from '../core/report';
-import { isExcel } from '../core/excel';
 import { loadFile, loadWorkbook, type LoadResult } from '../core/load';
 import { fileKind, tableNameFromFile } from '../core/runner';
 import { buildWorkspace, type Workspace } from '../core/workspace';
@@ -86,7 +87,7 @@ export async function loadUserInput(files: File[], ddl: string, progress?: Progr
       continue;
     }
     progress?.(f.name, i + 1, files.length);
-    if (isExcel(f.name)) {
+    if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
       const rs = await loadWorkbook(db, f.name, new Uint8Array(await f.arrayBuffer()), async (name, data) => {
         await db.registerFile(name, data);
         return name;
@@ -131,11 +132,28 @@ export async function loadUserInput(files: File[], ddl: string, progress?: Progr
   return saved ? { ...l, saved } : l;
 }
 
-export async function draftAll(loaded: Loaded, questions: Question[]): Promise<Question[]> {
+/** Draft readings for questions that have none: with Gemini when a key is given, else (or on failure) the rules. */
+export async function draftAll(loaded: Loaded, questions: Question[], geminiKey?: string, notes?: (id: string, note: string) => void): Promise<Question[]> {
   const db = await getEngine();
+  const data = loaded.tables.length ? db : undefined;
+  const complete = geminiKey ? (await import('../engine/gemini')).geminiComplete(geminiKey) : undefined;
   const out: Question[] = [];
   for (const q of questions) {
-    out.push(q.mapping ? q : { ...q, mapping: await draftMapping(q.text, loaded.ws.schema, loaded.ws.profiles, loaded.tables.length ? db : undefined) });
+    if (q.mapping) {
+      out.push(q);
+      continue;
+    }
+    if (complete) {
+      try {
+        const { mapping, dropped } = await draftWithModel(q.text, loaded.ws.schema, loaded.ws.profiles, complete, data);
+        if (dropped.length) notes?.(q.id, copy.modelDropped(dropped.join(', ')));
+        out.push({ ...q, mapping });
+        continue;
+      } catch (e) {
+        notes?.(q.id, copy.modelFailed(e instanceof Error ? e.message.split('\n')[0].slice(0, 120) : String(e)));
+      }
+    }
+    out.push({ ...q, mapping: await draftMapping(q.text, loaded.ws.schema, loaded.ws.profiles, data) });
   }
   return out;
 }

@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { linksFor, verdictsFor } from '../src/core/analyse';
 import { draftMapping } from '../src/core/mapping';
+import { draftWithModel } from '../src/core/model-draft';
+import { geminiComplete } from '../src/engine/gemini';
 import { loadFile } from '../src/core/load';
 import { questionsFromYaml } from '../src/core/report';
 import { fileKind, tableNameFromFile } from '../src/core/runner';
@@ -15,6 +17,10 @@ import { buildWorkspace } from '../src/core/workspace';
 import { nodeRunner } from '../src/engine/node';
 
 const ROOT = join(import.meta.dirname, '..');
+// --model scores Gemini's drafts instead of the rules' (needs GEMINI_API_KEY). Verdicts are unchanged.
+const useModel = process.argv.includes('--model');
+if (useModel && !process.env.GEMINI_API_KEY) throw new Error('--model needs GEMINI_API_KEY');
+const complete = useModel ? geminiComplete(process.env.GEMINI_API_KEY!) : undefined;
 const H = join(ROOT, 'heldout');
 const sets = readdirSync(H).filter((s) => existsSync(join(H, s, 'expected.yml'))).sort();
 if (!existsSync(join(H, 'data'))) throw new Error('run npx tsx scripts/fetch-heldout.ts first');
@@ -74,7 +80,7 @@ for (const s of sets) {
     }
     if (mode === 'data') {
       for (const q of questions) {
-        const d = await draftMapping(q.text, ws.schema, ws.profiles, db);
+        const d = complete ? (await draftWithModel(q.text, ws.schema, ws.profiles, complete, db)).mapping : await draftMapping(q.text, ws.schema, ws.profiles, db);
         const c = q.mapping!;
         const notes: string[] = [];
         const sm = sameMeasure(d.measure, c.measure);
@@ -100,6 +106,6 @@ for (const [b, t] of Object.entries(score)) lines.push(`| ${b} | ${t.right}/${t.
 lines.push('', 'Batch 1 tuned the drafting rules after its first run; batch 2 was written afterwards and is the clean test.', '');
 lines.push('| Batch | Set | Input | Q | Question | Expected | Tool | Reasons |', '|---|---|---|---|---|---|---|---|', ...rows, '');
 lines.push('## Drafted reading misses (drafted vs confirmed)', '', ...draftMisses, '');
-writeFileSync(join(H, 'RESULTS.md'), lines.join('\n'));
+writeFileSync(join(H, useModel ? 'RESULTS-model.md' : 'RESULTS.md'), lines.join('\n'));
 for (const [b, t] of Object.entries(score)) console.log(`${b}: verdicts ${t.right}/${t.total}, draft ${t.draftRight}/${t.draftTotal}`);
 for (const r of rows.filter((r) => r.includes('✗'))) console.log(r);

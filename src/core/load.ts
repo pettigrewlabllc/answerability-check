@@ -1,7 +1,6 @@
 // Loading one file into a table, the way real exports need it: ragged rows padded, a latin-1
 // fallback, unreadable rows skipped only as a last resort and always counted. A bad file is
 // reported and skipped; it never takes the other files down with it.
-import { excelSheets } from './excel.js';
 import { fileKind, qi, ql, tableNameFromFile, type FileKind, type QueryRunner } from './runner.js';
 
 export interface LoadResult {
@@ -110,6 +109,8 @@ export async function loadWorkbook(
   const shown = file.replace(/^.*[\\/]/, '');
   let sheets;
   try {
+    // loaded on first use: the spreadsheet reader is large and most people bring CSVs
+    const { excelSheets } = await import('./excel.js');
     sheets = excelSheets(bytes, shown);
   } catch (e) {
     return [{ file: shown, table: tableNameFromFile(shown), ok: false, warnings: [], error: `couldn't open it as a spreadsheet (${firstLine(e)})` }];
