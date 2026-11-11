@@ -12,6 +12,8 @@ import { getEngine } from './engine';
 export interface Loaded {
   /** what happened to each file: notes on how it was read, or why it was skipped */
   files: LoadResult[];
+  /** questions and readings from a questions.yml dropped in with the data */
+  saved?: Question[];
   ws: Workspace;
   links: Link[];
   tables: string[];
@@ -77,7 +79,12 @@ export async function loadUserInput(files: File[], ddl: string, progress?: Progr
   const db = await getEngine();
   const results: LoadResult[] = [];
   const used = new Set<string>();
+  let saved: Question[] | undefined;
   for (const [i, f] of files.entries()) {
+    if (/\.ya?ml$/i.test(f.name)) {
+      saved = [...(saved ?? []), ...questionsFromYaml(await f.text())];
+      continue;
+    }
     progress?.(f.name, i + 1, files.length);
     if (isExcel(f.name)) {
       const rs = await loadWorkbook(db, f.name, new Uint8Array(await f.arrayBuffer()), async (name, data) => {
@@ -119,7 +126,9 @@ export async function loadUserInput(files: File[], ddl: string, progress?: Progr
       loadedNames.push(t);
     }
   }
-  return finish([...loadedNames], ddl.trim() ? ddl : undefined, files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : 'definitions', results);
+  const data = files.filter((f) => !/\.ya?ml$/i.test(f.name));
+  const l = await finish([...loadedNames], ddl.trim() ? ddl : undefined, data.length ? `${data.length} file${data.length === 1 ? '' : 's'}` : 'definitions', results);
+  return saved ? { ...l, saved } : l;
 }
 
 export async function draftAll(loaded: Loaded, questions: Question[]): Promise<Question[]> {

@@ -22,7 +22,7 @@ Usage:
 Options:
   --data <path>       a folder of CSV/Parquet/JSON/Excel files, or a single file (repeatable)
   --ddl <file>        CREATE TABLE statements (Postgres/ANSI, Snowflake, BigQuery types)
-  --questions <file>  questions.yml with up to five questions and, ideally, confirmed readings
+  --questions <file>  questions.yml with questions and, ideally, confirmed readings
   --out <file>        where to write the result (default: print to stdout)
 
 Questions without a confirmed reading get a drafted one and no verdict.

@@ -31,6 +31,7 @@ export function App() {
   const [ddl, setDdl] = useState('');
   const [questions, setQuestions] = useState<AnalysedQuestion[]>([{ id: 'q1', text: '' }]);
   const [active, setActive] = useState(0);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<string | undefined>();
   const fileInput = useRef<HTMLInputElement>(null);
   const evidenceRef = useRef<HTMLDivElement>(null);
@@ -81,7 +82,17 @@ export function App() {
       }
       setLoaded(l);
       setSelectedLink(undefined);
-      setQuestions((qs) => qs.map((q) => ({ id: q.id, text: q.text })));
+      if (l.saved?.length) {
+        // A saved questions.yml: its questions and readings come back, verdicts rerun on this data.
+        setSavedNote(l.saved.length > MAX_Q ? copy.savedTooMany(l.saved.length, MAX_Q) : null);
+        const qs = l.saved.slice(0, MAX_Q).map((q, i) => ({ ...q, id: q.id || `q${i + 1}` }));
+        await recompute(l, await draftAll(l, qs));
+        setActive(0);
+        setScrollToVerdicts(true);
+      } else {
+        setSavedNote(null);
+        setQuestions((qs) => qs.map((q) => ({ id: q.id, text: q.text })));
+      }
     });
 
   const draft = () =>
@@ -199,7 +210,7 @@ export function App() {
             >
               {files.length ? files.map((f) => f.name).join(', ') : copy.dropFiles}
             </button>
-            <input ref={fileInput} type="file" multiple accept=".csv,.tsv,.txt,.parquet,.json,.ndjson,.jsonl,.xlsx,.xlsm,.xls,.ods" className="hidden" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+            <input ref={fileInput} type="file" multiple accept=".csv,.tsv,.txt,.parquet,.json,.ndjson,.jsonl,.xlsx,.xlsm,.xls,.ods,.yml,.yaml" className="hidden" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
           </div>
           <textarea
             value={ddl}
@@ -265,6 +276,7 @@ export function App() {
 
       {loaded && (
         <Step n={2} title={copy.askHeading} help={copy.askHelp}>
+          {savedNote && <p className="mb-2 text-sm text-muted">{savedNote}</p>}
           <div className="space-y-2">
             {questions.map((q, i) => (
               <div key={q.id} className="flex gap-2">

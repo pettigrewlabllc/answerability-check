@@ -106,7 +106,7 @@ export function toYaml(ws: Workspace, questions: AnalysedQuestion[], links: Link
       ...(q.verdict
         ? {
             verdict: q.verdict.outcome,
-            reasons: q.verdict.reasons.map((r) => ({ code: r.code, ...(r.link ? { link: r.link } : {}), detail: r.detail })),
+            reasons: q.verdict.reasons.map((r) => ({ code: r.code, ...(r.link ? { link: r.link } : {}), detail: r.detail, ...(r.fix ? { fix: r.fix } : {}) })),
             path: q.verdict.path.map((h) => `${h.link}: ${h.from} -> ${h.to} (${h.cls}${h.matched !== undefined ? `, ${h.matched}` : ''}${h.filtered ? ', filtered' : ''})`),
           }
         : { verdict: null }),
@@ -119,7 +119,8 @@ export function toYaml(ws: Workspace, questions: AnalysedQuestion[], links: Link
 /** Read questions (and confirmed readings) back from a questions.yml. */
 export function questionsFromYaml(text: string): Question[] {
   const doc = parse(text) as { questions?: { id?: string; text: string; mapping?: Mapping }[] };
-  return (doc?.questions ?? []).slice(0, 5).map((q, i) => ({
+  // Every question in the file comes back; the app shows the first five and says so.
+  return (doc?.questions ?? []).map((q, i) => ({
     id: q.id ?? `q${i + 1}`,
     text: q.text,
     mapping: q.mapping
@@ -128,7 +129,8 @@ export function questionsFromYaml(text: string): Question[] {
           drafted_by: q.mapping.drafted_by ?? 'person',
           measure: q.mapping.measure,
           entities: q.mapping.entities ?? [],
-          filters: q.mapping.filters ?? [],
+          // YAML reads `value: 2` as a number; filters compare text
+          filters: (q.mapping.filters ?? []).map((f) => (f.value === undefined || f.value === null ? f : { ...f, value: String(f.value) })),
           grain: q.mapping.grain ?? [],
         }
       : undefined,

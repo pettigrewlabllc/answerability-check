@@ -241,6 +241,26 @@ describe('samples end to end', () => {
     const back = questionsFromYaml(a.yaml);
     expect(back[1].mapping!.filters[0].value).toBe('Connecticut');
   });
+  it('a saved questions.yml, loaded again, gives the same file back', async () => {
+    for (const [dir, files] of [['us-counties', counties], ['device-fleet', devices]] as const) {
+      const first = await run(dir, [...files]);
+      const r = await nodeRunner();
+      for (const f of files) await r.run(loadSql(f.replace('.csv', ''), join(root, dir, f), 'csv'));
+      const ws = await buildWorkspace(r, files.map((f) => f.replace('.csv', '')));
+      const links = await linksFor(ws, r);
+      const again = toYaml(ws, await verdictsFor(ws, questionsFromYaml(first.yaml), links, r), links);
+      r.close();
+      expect(again).toBe(first.yaml);
+    }
+  });
+  it('keeps every question in the file, and reads numeric filter values as text', () => {
+    const qs = questionsFromYaml(
+      `questions:\n${Array.from({ length: 7 }, (_, i) => `  - id: q${i + 1}\n    text: Q${i + 1}\n`).join('')}` +
+        `  - id: q8\n    text: cash trips\n    mapping:\n      status: confirmed\n      measure: { concept: trips, status: bound, binding: t.id, kind: count }\n      filters:\n        - { concept: cash, status: bound, binding: t.payment_type, op: "=", value: 2, applied: true }\n`,
+    );
+    expect(qs).toHaveLength(8);
+    expect(qs[7].mapping!.filters[0].value).toBe('2');
+  });
 });
 
 describe('draftMapping', () => {

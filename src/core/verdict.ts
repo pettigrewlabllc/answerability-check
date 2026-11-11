@@ -1,6 +1,7 @@
 // The verdict: deterministic rules over a confirmed mapping and the link evidence (spec §5.3, §13).
 import { CLASS_RANK, directedClass, measureLink, sideLabel, THRESHOLDS, type DirectedClass, type Link, type Thresholds } from './links.js';
 import { bindingColumn, bindingTable, requiredTables, type Filter, type Mapping } from './mapping.js';
+import { keyColumn, nearestColumns, type HintContext } from './hints.js';
 import { qi, ql, type QueryRunner } from './runner.js';
 
 export type Outcome = 'answerable' | 'answerable_unverified' | 'partly' | 'needs_entity_matching' | 'not_answerable';
@@ -33,6 +34,8 @@ export interface Reason {
   outcome: Outcome | 'info';
   link?: string;
   detail: string;
+  /** what would fix it, when the data says something specific */
+  fix?: string;
 }
 
 export interface Hop {
@@ -127,22 +130,31 @@ export async function computeVerdict(
   mode: 'data' | 'ddl' | 'both',
   db?: QueryRunner,
   t: Thresholds = THRESHOLDS,
+  ctx?: HintContext,
 ): Promise<Verdict> {
   const reasons: Reason[] = [];
   const add = (r: Reason) => reasons.push(r);
+  // For a concept nothing is bound to: the closest columns, or a plain "this needs a new source".
+  const near = (concept: string): string | undefined => {
+    if (!ctx) return undefined;
+    const n = nearestColumns(concept, ctx);
+    return n.length
+      ? `Closest columns here: ${n.join(', ')}. If one of them is what you mean, pick it in the reading.`
+      : `Nothing here comes close, so this needs a source that records ${concept}.`;
+  };
 
   // Concepts
   if (m.measure.status === 'absent') {
-    add({ code: 'MEASURE_ABSENT', outcome: 'not_answerable', detail: `Nothing in these tables holds "${m.measure.concept}", and it's the thing the question counts.` });
+    add({ code: 'MEASURE_ABSENT', outcome: 'not_answerable', detail: `Nothing in these tables holds "${m.measure.concept}", and it's the thing the question counts.`, fix: near(m.measure.concept) });
   } else if (m.measure.status === 'derivable') {
     add({ code: 'CONCEPT_DERIVABLE', outcome: 'partly', detail: `"${m.measure.concept}" isn't stored, but could be worked out${m.measure.from ? ` from ${m.measure.from}` : ''}.` });
   }
   for (const c of [...m.entities, ...m.filters]) {
-    if (c.status === 'absent') add({ code: 'CONCEPT_ABSENT', outcome: 'partly', detail: `Nothing in these tables holds "${c.concept}".` });
+    if (c.status === 'absent') add({ code: 'CONCEPT_ABSENT', outcome: 'partly', detail: `Nothing in these tables holds "${c.concept}".`, fix: near(c.concept) });
     if (c.status === 'derivable') add({ code: 'CONCEPT_DERIVABLE', outcome: 'partly', detail: `"${c.concept}" isn't stored, but could be worked out${c.from ? ` from ${c.from}` : ''}. You'd need that first.` });
   }
   for (const g of m.grain) {
-    if (g.status === 'absent') add({ code: 'GRAIN_UNAVAILABLE', outcome: 'partly', detail: `You asked for it by ${g.concept}, and nothing here is broken out by ${g.concept}.` });
+    if (g.status === 'absent') add({ code: 'GRAIN_UNAVAILABLE', outcome: 'partly', detail: `You asked for it by ${g.concept}, and nothing here is broken out by ${g.concept}.`, fix: near(g.concept) });
     if (g.status === 'derivable') add({ code: 'CONCEPT_DERIVABLE', outcome: 'partly', detail: `Nothing is broken out by ${g.concept} yet, but it could be worked out${g.from ? ` from ${g.from}` : ''}.` });
   }
 
@@ -157,7 +169,14 @@ export async function computeVerdict(
       if (target === root) continue;
       const p = best.get(target);
       if (!p) {
-        add({ code: 'NO_PATH', outcome: 'not_answerable', detail: `Nothing connects ${root} to ${target}. No shared key, and no attribute to match on.` });
+        const rk = ctx && keyColumn(root, ctx);
+        const tk = ctx && keyColumn(target, ctx);
+        const fix = rk
+          ? `To connect them, ${target} needs a column holding ${root}'s key (${root}.${rk})${tk ? `, or ${root} needs one holding ${target}.${tk}` : ''}.`
+          : tk
+            ? `To connect them, ${root} needs a column holding ${target}'s key (${target}.${tk}).`
+            : undefined;
+        add({ code: 'NO_PATH', outcome: 'not_answerable', detail: `Nothing connects ${root} to ${target}. No shared key, and no attribute to match on.`, fix });
         continue;
       }
       p.via.forEach((e, depth) => used.set(`${e.link.id}:${e.from}`, { e, depth }));

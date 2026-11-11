@@ -75,3 +75,19 @@ line-level amount for a question filtered at line level.
     Whether a question whose whole point is the breakdown should be *not answerable* is a product
     call (noted for Joel).
 - **Drafted reading: 6/20.** The honest number for the draft on questions it has never seen.
+
+## A parser bug these sets found
+
+`questionsFromYaml` silently kept only the first five questions in a file, so every run above
+skipped each set's sixth question. It now keeps them all (the web app shows five and says how
+many more there were; the CLI runs them all). With the sixth questions in:
+
+| | Verdicts | Drafted reading |
+|---|---|---|
+| Batch 1 (tuning set) | 35/36 | 15/24 |
+| Batch 2 (clean) | 29/30 | 6/20 |
+
+All three of the remaining verdict misses (two here, and the 2-of-6 FEC set never had one) are the
+same disagreement: a question whose whole point is a breakdown the data doesn't have ("trips per
+driver", "rating by age group"). The rule says *partly*; the blind labeller said *not answerable*
+both times, even though its definitions said *partly*. That's a product decision, left for Joel.
