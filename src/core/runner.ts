@@ -43,7 +43,7 @@ export function loadSql(table: string, path: string, kind: FileKind): string {
   const p = ql(path);
   switch (kind) {
     case 'csv':
-      return `CREATE OR REPLACE TABLE ${qi(table)} AS SELECT * FROM read_csv(${p}, all_varchar = true, header = true, sample_size = -1)`;
+      return `CREATE OR REPLACE TABLE ${qi(table)} AS SELECT * FROM read_csv(${p}, all_varchar = true, header = true, null_padding = true)`;
     case 'parquet':
       return `CREATE OR REPLACE TABLE ${qi(table)} AS SELECT * FROM read_parquet(${p})`;
     case 'json':

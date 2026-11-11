@@ -98,7 +98,13 @@ const ABBREV: Record<string, string> = {
   addr: 'address', cty: 'county', st: 'state', num: 'number', no: 'number', nbr: 'number',
 };
 
+// -ies words whose singular ends in -ie (or doesn't change), not -y.
+const IE_PLURALS = new Set(['movies', 'cookies', 'zombies', 'calories', 'rookies', 'selfies', 'goalies', 'smoothies', 'genies', 'hoodies', 'sorties', 'prairies', 'pies', 'ties', 'lies']);
+const SAME_PLURALS = new Set(['series', 'species', 'news', 'status', 'bus', 'gas', 'analysis', 'basis']);
+
 function singular(w: string): string {
+  if (SAME_PLURALS.has(w)) return w;
+  if (IE_PLURALS.has(w)) return w.slice(0, -1);
   if (w.endsWith('ies') && w.length > 4) return w.slice(0, -3) + 'y';
   if (w.endsWith('ses') || w.endsWith('xes')) return w.slice(0, -2);
   if (w.endsWith('s') && !w.endsWith('ss') && w.length > 3) return w.slice(0, -1);
@@ -108,6 +114,8 @@ function singular(w: string): string {
 export function nameTokens(name: string): string[] {
   return name
     .replace(/([a-z])([A-Z])/g, '$1_$2')
+    // an acronym before a word: PULocationID -> PU_Location_ID, HTTPServer -> HTTP_Server
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .replace(/([A-Za-z])(\d)/g, '$1_$2')
     .replace(/(\d)([A-Za-z])/g, '$1_$2')
     .toLowerCase()
@@ -133,7 +141,11 @@ export function namesMatch(ta: string, ca: string, tb: string, cb: string): bool
   // b is "<tableA>_id" and a is "id" in tableA (or the reverse)
   const prefixed = (bare: string, other: string, tableTokens: string[]) =>
     GENERIC.has(bare) && tableTokens.length > 0 && other === [tableTokens[tableTokens.length - 1], bare].join('_');
-  return prefixed(a, b, tA) || prefixed(b, a, tB);
+  // A role in front of a key's name is still that key: PULocationID / DOLocationID -> LocationID,
+  // parent_account_id -> account_id. Only for id-style names, not codes (billing_postal_code is an address).
+  const ID_END = /(^|_)(id|key|guid|uuid)$/;
+  const role = (long: string, short: string) => ID_END.test(short) && short.includes('_') && long.endsWith(`_${short}`);
+  return prefixed(a, b, tA) || prefixed(b, a, tB) || role(a, b) || role(b, a);
 }
 
 // ---------- attribute vs key ----------
@@ -216,15 +228,6 @@ function derivedSides(t: Table, profiles: Map<string, TableProfile>): { side: Si
   return out;
 }
 
-async function overlapProbe(db: QueryRunner, a: Side, b: Side): Promise<number> {
-  const va = `trim(CAST(${qi(a.columns[0])} AS VARCHAR))`;
-  const vb = `trim(CAST(${qi(b.columns[0])} AS VARCHAR))`;
-  const rows = await db.all(`WITH x AS (SELECT DISTINCT v FROM (SELECT ${va} v FROM ${qi(a.table)} WHERE ${va} <> '') USING SAMPLE reservoir(200 ROWS) REPEATABLE (42)),
-    y AS (SELECT DISTINCT ${vb} v FROM ${qi(b.table)} WHERE ${vb} <> '')
-    SELECT count(*) FILTER (WHERE v IN (SELECT v FROM y)) * 1.0 / greatest(count(*), 1) AS o FROM x`);
-  return Number(rows[0].o);
-}
-
 export async function findCandidates(schema: Schema, profiles: Map<string, TableProfile>, db?: QueryRunner): Promise<Candidate[]> {
   const out: Candidate[] = [];
   const seen = new Set<string>();
@@ -234,6 +237,7 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
     seen.add(k);
     out.push(c);
   };
+  const probes: { a: Side; b: Side }[] = [];
   const tables = [...schema.tables].sort((x, y) => x.name.localeCompare(y.name));
   for (let i = 0; i < tables.length; i++) {
     for (let j = i + 1; j < tables.length; j++) {
@@ -260,10 +264,17 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
           if (declared || nameMatch || sharedFormat) {
             const genericName = GENERIC.has(nameTokens(ca.name).join('_')) && ca.name.toLowerCase() === cb.name.toLowerCase();
             add({ a: sideA, b: sideB, declared, nameMatch, genericName, reason: declared ? 'declared' : nameMatch ? 'name' : 'format' });
-          } else if (db && pa && pb && (pa.format === 'free_text') === (pb.format === 'free_text') && pa.distinct > 1 && pb.distinct > 1) {
+          } else if (
+            db && pa && pb && (pa.format === 'free_text') === (pb.format === 'free_text') && pa.distinct > 1 && pb.distinct > 1 &&
+            // Shared values only mean something if one side could be a key, or both are names (an entity match).
+            // Two non-unique number columns (0-999 each) overlap by coincidence and link nothing.
+            (pa.uniq >= THRESHOLDS.unique || pb.uniq >= THRESHOLDS.unique || pa.format === 'free_text') &&
+            // An auto-increment id (0..n) contains every small number; overlap with one proves nothing.
+            !pa.rowNumber && !pb.rowNumber
+          ) {
             // Free text is probed only against free text: two name columns that share values are an entity-match candidate.
-            const o = await overlapProbe(db, sideA, sideB);
-            if (o >= THRESHOLDS.overlap_probe) add({ a: sideA, b: sideB, declared: false, nameMatch: false, reason: 'overlap' });
+            // Probes are batched into one query below; wide tables made per-pair probes take a minute.
+            probes.push({ a: sideA, b: sideB });
           }
         }
       }
@@ -280,7 +291,59 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
       }
     }
   }
+  if (db && probes.length) {
+    for (const p of await overlapBatch(db, probes)) add({ a: p.a, b: p.b, declared: false, nameMatch: false, reason: 'overlap' });
+  }
   return out.slice(0, 400);
+}
+
+/**
+ * Value-overlap probe for many column pairs in one query: a seeded sample of up to 200 distinct
+ * values from each A column, checked against every distinct value of each B column.
+ * Returns the pairs whose overlap reaches the probe threshold, in input order.
+ */
+let probeSeq = 0;
+
+async function overlapBatch(db: QueryRunner, pairs: { a: Side; b: Side }[]): Promise<{ a: Side; b: Side }[]> {
+  const key = (s: Side) => `${s.table}\u0000${s.columns[0]}`;
+  const ids = new Map<string, number>();
+  const sides = new Map<number, Side>();
+  for (const p of pairs) {
+    for (const s of [p.a, p.b]) {
+      if (!ids.has(key(s))) {
+        ids.set(key(s), ids.size);
+        sides.set(ids.size - 1, s);
+      }
+    }
+  }
+  const aIds = new Set(pairs.map((p) => ids.get(key(p.a))!));
+  const bIds = new Set(pairs.map((p) => ids.get(key(p.b))!));
+  // Names unique to this call: two analyses running at once (a double tap) must not share them.
+  const tag = `${Date.now().toString(36)}_${(probeSeq++).toString(36)}`;
+  const vals = `__ac_vals_${tag}`;
+  const samp = `__ac_samp_${tag}`;
+  await db.run(`CREATE OR REPLACE TEMP TABLE ${vals} (col_id INTEGER, v VARCHAR)`);
+  await db.run(`CREATE OR REPLACE TEMP TABLE ${samp} (col_id INTEGER, v VARCHAR)`);
+  try {
+    for (const [id, s] of sides) {
+      const v = `trim(CAST(${qi(s.columns[0])} AS VARCHAR))`;
+      if (bIds.has(id)) await db.run(`INSERT INTO ${vals} SELECT DISTINCT ${id}, ${v} FROM ${qi(s.table)} WHERE ${v} <> ''`);
+      if (aIds.has(id)) {
+        await db.run(
+          `INSERT INTO ${samp} SELECT ${id}, v FROM (SELECT DISTINCT ${v} AS v FROM ${qi(s.table)} WHERE ${v} <> '') USING SAMPLE reservoir(200 ROWS) REPEATABLE (42)`,
+        );
+      }
+    }
+    const rows = await db.all(`WITH n AS (SELECT col_id, count(*) AS n FROM ${samp} GROUP BY 1)
+      SELECT s.col_id AS a, v.col_id AS b, count(*) * 1.0 / max(n.n) AS o
+      FROM ${samp} s JOIN ${vals} v ON s.v = v.v JOIN n ON n.col_id = s.col_id
+      GROUP BY 1, 2`);
+    const hit = new Set(rows.filter((r) => Number(r.o) >= THRESHOLDS.overlap_probe).map((r) => `${r.a}:${r.b}`));
+    return pairs.filter((p) => hit.has(`${ids.get(key(p.a))}:${ids.get(key(p.b))}`));
+  } finally {
+    await db.run(`DROP TABLE IF EXISTS ${vals}`);
+    await db.run(`DROP TABLE IF EXISTS ${samp}`);
+  }
 }
 
 // ---------- evidence ----------
@@ -411,7 +474,9 @@ export function directedClass(
     }
     if (!toUnique) {
       if (!fromUnique) {
-        if (maxContain >= t.entity_min) return { ...base, cls: 'entity_match', why: 'Neither side is unique, so this is a many-to-many match.', matched };
+        // Two non-unique ids (ratings.movieId, tags.movieId) are siblings under a shared parent:
+        // rows multiply many-to-many. Matching records by attributes (entity_match) is above.
+        if (maxContain >= t.entity_min) return { ...base, cls: 'many_to_many', fanout: true, why: 'Neither side is unique, so rows match many-to-many.', matched };
         return { ...base, cls: 'none', why: 'Too little overlap.', matched };
       }
       // one-to-many: travelling this way multiplies rows

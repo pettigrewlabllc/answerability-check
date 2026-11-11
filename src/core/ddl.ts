@@ -291,5 +291,61 @@ export function parseDdl(sql: string): DdlResult {
     tables.push(table);
   });
 
+  applyAfterwards(statements, tables, problems);
   return { tables, problems };
+}
+
+const NAME = '((?:[`"[][^`"\\]]+[`"\\]]|[\\w$]+)(?:\\s*\\.\\s*(?:[`"[][^`"\\]]+[`"\\]]|[\\w$]+))*)';
+
+/**
+ * Keys declared after the table: pg_dump and most migration tools write
+ * ALTER TABLE ... ADD CONSTRAINT ... PRIMARY KEY / UNIQUE / FOREIGN KEY, and CREATE UNIQUE INDEX.
+ */
+function applyAfterwards(statements: string[], tables: Table[], problems: DdlProblem[]) {
+  const find = (raw: string) => {
+    const n = lastNamePart(raw).toLowerCase();
+    return tables.find((t) => t.name.toLowerCase() === n);
+  };
+  const col = (t: Table, c: string) => t.columns.find((x) => x.name.toLowerCase() === c.toLowerCase());
+  statements.forEach((stmt, idx) => {
+    const alter = stmt.match(new RegExp(`^\\s*ALTER\\s+TABLE\\s+(?:ONLY\\s+)?(?:IF\\s+EXISTS\\s+)?${NAME}\\s+(.*)$`, 'is'));
+    if (alter) {
+      const t = find(alter[1]);
+      if (!t) return;
+      for (const clause of splitTop(alter[2], ',')) {
+        const pk = clause.match(/ADD\s+(?:CONSTRAINT\s+\S+\s+)?PRIMARY\s+KEY\s*\(([^)]*)\)/i);
+        const uq = clause.match(/ADD\s+(?:CONSTRAINT\s+\S+\s+)?UNIQUE\s*\(([^)]*)\)/i);
+        const fk = clause.match(/ADD\s+(?:CONSTRAINT\s+\S+\s+)?FOREIGN\s+KEY\s*\(([^)]*)\)/i);
+        if (pk || uq) {
+          const cols = identList((pk ?? uq)![1]);
+          if (cols.length === 1) {
+            const c = col(t, cols[0]);
+            if (c) {
+              c.unique = true;
+              if (pk) c.pk = c.notNull = true;
+            }
+          } else (t.compositeKeys ??= []).push(cols);
+        }
+        if (fk) {
+          const cols = identList(fk[1]);
+          const ref = parseReferences(clause);
+          const c = cols.length === 1 ? col(t, cols[0]) : undefined;
+          if (c && ref) c.references = { table: ref.table, column: ref.column ?? cols[0] };
+        }
+      }
+      return;
+    }
+    const ui = stmt.match(new RegExp(`^\\s*CREATE\\s+UNIQUE\\s+INDEX\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:\\S+\\s+)?ON\\s+(?:ONLY\\s+)?${NAME}\\s*(?:USING\\s+\\w+\\s*)?\\(([^)]*)\\)`, 'is'));
+    if (ui) {
+      const t = find(ui[1]);
+      const cols = identList(ui[2]);
+      if (t && cols.length === 1) {
+        const c = col(t, cols[0]);
+        if (c) c.unique = true;
+      }
+      return;
+    }
+    void idx;
+    void problems;
+  });
 }

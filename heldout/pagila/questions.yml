@@ -1,0 +1,63 @@
+questions:
+  - id: q1
+    text: How many films do we have in each rating?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: films, status: bound, binding: film.film_id, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: rating, status: bound, binding: film.rating }
+  - id: q2
+    text: What are total payments by store?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: payments, status: bound, binding: payment.amount, kind: sum }
+      entities: []
+      filters: []
+      grain:
+        - { concept: store, status: bound, binding: staff.store_id }
+  - id: q3
+    text: How much revenue did each film category bring in during 2022?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: revenue, status: bound, binding: payment.amount, kind: sum }
+      entities: []
+      filters:
+        - { concept: payment_date, status: bound, binding: payment.payment_date, op: ">=", value: "2022-01-01", applied: true }
+        - { concept: payment_date, status: bound, binding: payment.payment_date, op: "<", value: "2023-01-01", applied: true }
+      grain:
+        - { concept: category, status: bound, binding: category.name }
+  - id: q4
+    text: How many rentals were of PG-13 films?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: rentals, status: bound, binding: rental.rental_id, kind: count_distinct }
+      entities: []
+      filters:
+        - { concept: rating, status: bound, binding: film.rating, op: "=", value: PG-13, applied: true }
+      grain: []
+  - id: q5
+    text: What's the profit margin on each film?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: profit_margin, status: absent, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: film, status: bound, binding: film.film_id }
+  - id: q6
+    text: How many rentals came back late?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: rentals, status: bound, binding: rental.rental_id, kind: count_distinct }
+      entities: []
+      filters:
+        - { concept: late, status: derivable, from: "rental.return_date, rental.rental_date, film.rental_duration", applied: true }
+      grain: []

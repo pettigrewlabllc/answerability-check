@@ -31,6 +31,7 @@ export function VerdictCard({ verdict, onLink }: { verdict: Verdict; onLink: (id
                     {r.link}
                   </button>
                 )}
+                {r.fix && <span className="mt-0.5 block text-key">{r.fix}</span>}
               </span>
             </li>
           ))}

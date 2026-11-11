@@ -18,8 +18,12 @@ export interface Measure extends Concept {
   kind: MeasureKind;
 }
 
+/** '=' and '!=' compare text; the others compare as numbers, or as dates when the value is a date. */
+export type FilterOp = '=' | '!=' | '>' | '>=' | '<' | '<=' | 'last_days';
+export const FILTER_OPS: FilterOp[] = ['=', '!=', '>', '>=', '<', '<=', 'last_days'];
+
 export interface Filter extends Concept {
-  op?: '=';
+  op?: FilterOp;
   value?: string;
   /** equality filters with a value are applied before match rates are computed */
   applied?: boolean;
@@ -28,7 +32,7 @@ export interface Filter extends Concept {
 
 export interface Mapping {
   status: 'draft' | 'confirmed';
-  drafted_by: 'rules' | 'person';
+  drafted_by: 'rules' | 'person' | 'model';
   measure: Measure;
   entities: Concept[];
   filters: Filter[];

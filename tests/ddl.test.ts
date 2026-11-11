@@ -68,3 +68,25 @@ describe('parseDdl', () => {
     expect(r.problems.some((p) => p.message.includes('broken'))).toBe(true);
   });
 });
+
+describe('keys declared after the table (pg_dump style)', () => {
+  it('reads ALTER TABLE ADD CONSTRAINT and CREATE UNIQUE INDEX', () => {
+    const r = parseDdl(`
+      CREATE TABLE public.customer (customer_id integer NOT NULL, email text);
+      CREATE TABLE public.rental (rental_id integer NOT NULL, customer_id integer NOT NULL, staff_id integer);
+      ALTER TABLE ONLY public.customer ADD CONSTRAINT customer_pkey PRIMARY KEY (customer_id);
+      ALTER TABLE ONLY public.rental
+          ADD CONSTRAINT rental_pkey PRIMARY KEY (rental_id);
+      ALTER TABLE ONLY public.rental
+          ADD CONSTRAINT rental_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES public.customer(customer_id) ON UPDATE CASCADE ON DELETE RESTRICT;
+      CREATE UNIQUE INDEX idx_customer_email ON public.customer USING btree (email);
+    `);
+    const customer = r.tables.find((t) => t.name === 'customer')!;
+    const rental = r.tables.find((t) => t.name === 'rental')!;
+    expect(customer.columns.find((c) => c.name === 'customer_id')).toMatchObject({ pk: true, unique: true });
+    expect(customer.columns.find((c) => c.name === 'email')?.unique).toBe(true);
+    expect(rental.columns.find((c) => c.name === 'rental_id')?.pk).toBe(true);
+    expect(rental.columns.find((c) => c.name === 'customer_id')?.references).toEqual({ table: 'customer', column: 'customer_id' });
+    expect(r.problems).toEqual([]);
+  });
+});

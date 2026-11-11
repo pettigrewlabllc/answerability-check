@@ -31,17 +31,41 @@ export function App() {
   const [ddl, setDdl] = useState('');
   const [questions, setQuestions] = useState<AnalysedQuestion[]>([{ id: 'q1', text: '' }]);
   const [active, setActive] = useState(0);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  // An opt-in Gemini key for drafting. Kept in sessionStorage only, so it goes when the tab closes.
+  const [geminiKey, setGeminiKeyState] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('ac.geminiKey') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const setGeminiKey = (k: string) => {
+    setGeminiKeyState(k);
+    try {
+      if (k) sessionStorage.setItem('ac.geminiKey', k);
+      else sessionStorage.removeItem('ac.geminiKey');
+    } catch {
+      // storage blocked: the key lives in memory for this visit
+    }
+  };
+  const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const noteFor = (id: string, note: string) => setDraftNotes((n) => ({ ...n, [id]: note }));
   const [selectedLink, setSelectedLink] = useState<string | undefined>();
   const fileInput = useRef<HTMLInputElement>(null);
   const evidenceRef = useRef<HTMLDivElement>(null);
 
+  // Only the latest action may show an error: an older one finishing late must not leave a banner
+  // over a screen that loaded fine.
+  const latest = useRef(0);
   const guard = useCallback(async (label: string, fn: () => Promise<void>) => {
+    const me = ++latest.current;
     setBusy(label);
     setError(null);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (me === latest.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
     }
@@ -61,7 +85,8 @@ export function App() {
 
   const pickSample = (id: SampleId, q = 0) =>
     guard(copy.loading, async () => {
-      const { loaded: l, questions: qs } = await loadSample(id);
+      const { loaded: l, questions: qs } = await loadSample(id, (f, i, n) => setBusy(copy.loadingFile(f, i, n)));
+      setBusy(copy.working);
       setLoaded(l);
       setSelectedLink(undefined);
       setActive(q);
@@ -72,17 +97,33 @@ export function App() {
 
   const loadOwn = () =>
     guard(copy.loading, async () => {
-      const l = await loadUserInput(files, ddl);
+      const l = await loadUserInput(files, ddl, (f, i, n) => setBusy(copy.loadingFile(f, i, n)));
+      setBusy(copy.working);
+      if (!l.ws.schema.tables.length) {
+        setLoaded(null);
+        throw new Error([copy.nothingLoaded, ...l.files.filter((f) => !f.ok).map((f) => copy.fileSkipped(f.file, f.error ?? ''))].join(' '));
+      }
       setLoaded(l);
       setSelectedLink(undefined);
-      setQuestions((qs) => qs.map((q) => ({ id: q.id, text: q.text })));
+      if (l.saved?.length) {
+        // A saved questions.yml: its questions and readings come back, verdicts rerun on this data.
+        setSavedNote(l.saved.length > MAX_Q ? copy.savedTooMany(l.saved.length, MAX_Q) : null);
+        const qs = l.saved.slice(0, MAX_Q).map((q, i) => ({ ...q, id: q.id || `q${i + 1}` }));
+        await recompute(l, await draftAll(l, qs));
+        setActive(0);
+        setScrollToVerdicts(true);
+      } else {
+        setSavedNote(null);
+        setQuestions((qs) => qs.map((q) => ({ id: q.id, text: q.text })));
+      }
     });
 
   const draft = () =>
     guard(copy.draft, async () => {
       if (!loaded) return;
       const qs = questions.filter((q) => q.text.trim()).map((q) => ({ id: q.id, text: q.text.trim(), mapping: q.mapping }));
-      await recompute(loaded, await draftAll(loaded, qs));
+      setDraftNotes({});
+      await recompute(loaded, await draftAll(loaded, qs, geminiKey.trim() || undefined, noteFor));
     });
 
   const editMapping = (i: number, m: Mapping) => setQuestions((qs) => qs.map((q, j) => (j === i ? { ...q, mapping: m, verdict: undefined } : q)));
@@ -193,7 +234,7 @@ export function App() {
             >
               {files.length ? files.map((f) => f.name).join(', ') : copy.dropFiles}
             </button>
-            <input ref={fileInput} type="file" multiple accept=".csv,.tsv,.txt,.parquet,.json,.ndjson,.jsonl" className="hidden" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+            <input ref={fileInput} type="file" multiple accept=".csv,.tsv,.txt,.parquet,.json,.ndjson,.jsonl,.xlsx,.xlsm,.xls,.ods,.yml,.yaml" className="hidden" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
           </div>
           <textarea
             value={ddl}
@@ -208,7 +249,7 @@ export function App() {
           {copy.readDdl}
         </button>
         )}
-        {busy && <p className="mt-2 text-sm text-muted">{busy}</p>}
+        <p role="status" aria-live="polite" className="mt-2 text-sm text-muted">{busy ?? ""}</p>
         {loaded && (
           <div className="mt-4">
             <ul className="flex flex-wrap gap-2 text-xs">
@@ -224,6 +265,23 @@ export function App() {
                 </li>
               ))}
             </ul>
+            {loaded.files.some((f) => !f.ok || f.warnings.length) && (
+              <ul className="mt-2 space-y-1 text-xs">
+                {loaded.files.map((f) =>
+                  !f.ok ? (
+                    <li key={f.file} className="text-broken">
+                      {copy.fileSkipped(f.file, f.error ?? '')}
+                    </li>
+                  ) : (
+                    f.warnings.map((w) => (
+                      <li key={f.file + w} className="text-weak">
+                        <span className="font-mono">{f.file}</span>: {w}
+                      </li>
+                    ))
+                  ),
+                )}
+              </ul>
+            )}
             {loaded.ws.problems.length > 0 && (
               <div className="mt-2 text-xs text-broken">
                 <p>{copy.ddlProblems}</p>
@@ -242,6 +300,7 @@ export function App() {
 
       {loaded && (
         <Step n={2} title={copy.askHeading} help={copy.askHelp}>
+          {savedNote && <p className="mb-2 text-sm text-muted">{savedNote}</p>}
           <div className="space-y-2">
             {questions.map((q, i) => (
               <div key={q.id} className="flex gap-2">
@@ -274,6 +333,22 @@ export function App() {
               {copy.draft}
             </button>
           </div>
+          <details className="mt-3 max-w-xl text-sm" open={!!geminiKey}>
+            <summary className="cursor-pointer text-muted">{copy.modelToggle}</summary>
+            <p className="mt-1 text-xs text-muted">{copy.modelHelp}</p>
+            <label className="mt-2 block text-xs text-muted">
+              {copy.modelKey}
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={geminiKey}
+                onChange={(e) => setGeminiKey(e.target.value)}
+                className="mt-1 block w-full rounded border border-line bg-card px-2 py-1.5 font-mono text-sm text-ink"
+              />
+            </label>
+            <p className="mt-1 text-xs text-muted">{copy.modelKeyNote}</p>
+          </details>
         </Step>
       )}
 
@@ -285,7 +360,7 @@ export function App() {
                 q.mapping && (
                   <div key={q.id}>
                     <p className="mb-1 text-sm font-medium">{q.text}</p>
-                    <MappingEditor mapping={q.mapping} schema={loaded.ws.schema} onChange={(m) => editMapping(i, m)} onConfirm={() => confirm(i)} />
+                    <MappingEditor mapping={q.mapping} schema={loaded.ws.schema} onChange={(m) => editMapping(i, m)} onConfirm={() => confirm(i)} note={draftNotes[q.id]} />
                   </div>
                 ),
             )}
@@ -341,7 +416,7 @@ export function App() {
       {!loaded && (
         <section className="border-t border-line py-6 text-muted" aria-label={copy.laterSteps}>
           <p className="text-xs">{copy.laterSteps}</p>
-          <ol className="mt-1 space-y-1 text-base font-semibold opacity-60">
+          <ol className="mt-1 space-y-1 text-base font-semibold text-muted">
             <li>{copy.askHeading}</li>
             <li>{copy.readHeading}</li>
             <li>{copy.verdictHeading}</li>

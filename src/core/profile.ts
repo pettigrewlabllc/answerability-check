@@ -30,6 +30,8 @@ export interface ColumnProfile {
   maxLen: number;
   format: FormatClass;
   inferredType: NormType;
+  /** unique integers running densely from 0 or 1 (an auto-increment id): anything small fits inside one */
+  rowNumber: boolean;
 }
 
 export interface TableProfile {
@@ -43,7 +45,7 @@ const PATTERNS: [FormatClass, string][] = [
   ['uuid', `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`],
   ['digits', `^-?[0-9]+$`],
   ['decimal', `^-?[0-9]*\\.[0-9]+$`],
-  ['date', `^[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9:.]+.*)?$`],
+  ['date', `^([0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4})([ T][0-9:.]+.*)?$`],
   ['url', `^https?://`],
   ['phone', `^\\+?[0-9 ()-]{7,}$`],
   ['bool', `^(true|false|TRUE|FALSE|True|False|t|f|yes|no)$`],
@@ -54,25 +56,36 @@ export async function profileTable(db: QueryRunner, table: string): Promise<Tabl
   const names = cols.map((c) => String(c.column_name));
   const [{ n }] = await db.all(`SELECT count(*) AS n FROM ${qi(table)}`);
   const rows = Number(n);
+  const step = Math.max(1, Math.ceil(rows / 200_000));
   const out: ColumnProfile[] = [];
   for (const name of names) {
     const v = `trim(CAST(${qi(name)} AS VARCHAR))`;
     const nn = `NULLIF(${v}, '')`;
     const checks = PATTERNS.map(([k, re]) => `count_if(regexp_full_match(${nn}, '${re}')) AS "p_${k}"`).join(', ');
-    const [r] = await db.all(`SELECT
+    // Counts, lengths and ranges on every row; pattern shares on an evenly spaced sample when the
+    // table is big (every nth row by rowid, so the result is the same every run).
+    const [full] = await db.all(`SELECT
         count(${nn}) AS non_null,
         count(DISTINCT ${nn}) AS distinct_n,
         coalesce(min(length(${nn})), 0) AS min_len,
         coalesce(max(length(${nn})), 0) AS max_len,
+        min(TRY_CAST(${nn} AS HUGEINT)) AS min_int,
+        max(TRY_CAST(${nn} AS HUGEINT)) AS max_int
+      FROM ${qi(table)}`);
+    const from = step > 1 ? `(SELECT * FROM ${qi(table)} WHERE rowid % ${step} = 0)` : qi(table);
+    const [pat] = await db.all(`SELECT
+        count(${nn}) AS s_non_null,
         count_if(${nn} LIKE '% %') AS spaced,
         count_if(regexp_full_match(${nn}, '^[A-Za-z]{2}$')) AS alpha2,
         count_if(regexp_full_match(${nn}, '^[A-Za-z]{3}$')) AS alpha3,
         count_if(regexp_full_match(${nn}, '^0[0-9]+$')) AS lead_zero,
         ${checks}
-      FROM ${qi(table)}`);
+      FROM ${from}`);
+    const r = { ...full, ...pat };
     const nonNull = Number(r.non_null);
     const distinct = Number(r.distinct_n);
-    const share = (k: string) => (nonNull ? Number(r[k]) / nonNull : 0);
+    const sampled = Number(r.s_non_null);
+    const share = (k: string) => (sampled ? Number(r[k]) / sampled : 0);
     const minLen = Number(r.min_len);
     const maxLen = Number(r.max_len);
     let format: FormatClass = 'code';
@@ -107,6 +120,9 @@ export async function profileTable(db: QueryRunner, table: string): Promise<Tabl
       maxLen,
       format,
       inferredType,
+      rowNumber:
+        (format === 'digits' || format === 'digits_fixed') && distinct === nonNull && nonNull > 1 &&
+        [0, 1].includes(Number(r.min_int)) && Number(r.max_int) - Number(r.min_int) + 1 === distinct,
     });
   }
   return { table, rows, columns: out };

@@ -8,9 +8,9 @@ Most KPI arguments aren't about SQL. Two teams both ran correct queries, and the
 
 ## What it does
 
-1. **Load** CSV, Parquet or JSON files, paste `CREATE TABLE` statements (Postgres, ANSI, Snowflake and BigQuery types), or both. Files are read in your browser. Nothing leaves your machine.
+1. **Load** CSV, Excel, Parquet or JSON files, paste `CREATE TABLE` statements (Postgres, ANSI, Snowflake and BigQuery types), or both. Files are read in your browser. Nothing leaves your machine. The CLI can also read straight from Postgres, MySQL, SQLite or a DuckDB file.
 2. **Ask** up to five questions in plain words.
-3. **Check the reading.** The tool drafts what each question counts, which tables it touches, what it filters on and at what level. You fix it and confirm it. No verdict until you do.
+3. **Check the reading.** The tool drafts what each question counts, which tables it touches, what it filters on and at what level. You fix it and confirm it. No verdict until you do. Drafting with Gemini is there too, off by default, with your own key (it sends names and a few example labels, never rows).
 4. **Get a verdict** with reasons and the path it took:
 
 | Verdict | Means |
@@ -21,7 +21,7 @@ Most KPI arguments aren't about SQL. Two teams both ran correct queries, and the
 | Not without matching records | The only way across is an attribute like an email or a name, not an ID |
 | Not with these tables | The measure isn't held anywhere, nothing connects, or the link matches too few rows |
 
-5. **Download `questions.yml`**: questions, confirmed readings, verdicts, reasons, and the evidence for every link. Same inputs, same file, every time.
+5. **Download `questions.yml`**: questions, confirmed readings, verdicts, reasons, what would fix each gap, and the evidence for every link. Same inputs, same file, every time. Drop it back in with the data later and you're where you left off.
 
 ## The demo worth clicking
 
@@ -41,7 +41,8 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 24 tests
+npm test             # 44 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
+npm run test:e2e     # 16 browser tests on the production build, desktop and phone, with an accessibility check
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
 ```
@@ -53,7 +54,16 @@ node dist-cli/cli/index.js --data samples/us-counties --questions samples/us-cou
 node dist-cli/cli/index.js --ddl samples/device-fleet/schema.sql --questions samples/device-fleet/questions.yml
 ```
 
-Questions without a confirmed reading get a drafted one and no verdict. Edit it, set `status: confirmed`, run again.
+Straight from a database, read-only, with its declared keys (Postgres, MySQL, SQLite, DuckDB):
+
+```bash
+node dist-cli/cli/index.js --connect "$DATABASE_URL" --questions questions.yml --out result.yml
+node dist-cli/cli/index.js --connect "$DATABASE_URL" --tables orders,customers --draft-with-model --questions questions.yml
+```
+
+Tables are copied in full, never sampled: a sample of a parent table makes every child key look broken. Anything over 20 million rows is skipped with a note (`--max-rows` to change it). Postgres partitions and views are left out because they repeat rows. Pass the URL from an environment variable so the password stays out of your shell history; it's never printed.
+
+Questions without a confirmed reading get a drafted one and no verdict. Edit it, set `status: confirmed`, run again. `--draft-with-model` drafts with Gemini instead (needs `GEMINI_API_KEY`).
 
 ## How well it works
 
@@ -66,6 +76,11 @@ Three checks, numbers in [`fixtures/ACCURACY.md`](fixtures/ACCURACY.md), [`fixtu
 | An LLM given only the table definitions | 8/15 (10/15 if "looks answerable" counts as answerable) |
 | Verdicts on 5 held-out questions about real FEC files, expected answers written before the first run | 4/5 first run, 5/5 after one general fix |
 | The drafted reading, right with no edits: tuning set / held out | 21/25 / 2/5 |
+| **v1.2:** verdicts on 44 held-out questions about 4 public databases (Pagila, Chinook, MovieLens, NYC taxi; 66 runs, since Pagila and Chinook run with and without their schema), labels written blind before each run | batch 1: 28/30 first run · batch 2: 28/30 first run · now 64/66 |
+| **v1.2:** the drafted reading on 20 questions it had never seen | 6/20 |
+| **v1.2:** Pagila read straight from Postgres instead of CSV | 11/11 |
+
+The held-out sets and their history are in [`heldout/README.md`](heldout/README.md). The two verdict misses left are the same disagreement, and it's a product call: when the breakdown is the whole point and isn't in the data ("trips per driver"), the rule says *partly* and the labeller says *not answerable*.
 
 Three honest notes. The first fixture run scored 14/15; the miss led to a general fix, but it was found on that fixture. The held-out FEC run caught something the synthetic data never had: most committees have no candidate at all, and counting those empty keys as failed matches made a fine question look unanswerable. Empty keys now get their own note instead. And the drafted reading is a starting point, not an answer: it gets 2 of 5 held-out questions fully right, which is why nothing gets a verdict until you confirm the reading.
 
@@ -81,9 +96,25 @@ The LLM baseline does about as well as the tool wherever definitions are enough.
 
 Thresholds are in `src/core/links.ts` and written into every `questions.yml`.
 
+## Limits, measured
+
+On an Apple-silicon laptop, in the browser:
+
+| Input | Load and link | Notes |
+|---|---|---|
+| 2 files, 73 MB (2M orders, 200k customers) | 13 s | verdict in 0.1 s after that |
+| 2 files, 230 MB (5.5M orders) | 32 s | the CLI does the same in about 5 s |
+| 2 tables x 60 columns, 50k rows each | 3 s (CLI) | finds the one real key, no coincidental ones |
+
+Messy files load one by one: ragged rows are padded, latin-1 is detected and converted, unreadable rows are skipped and counted, and an empty file is skipped with a reason, without stopping the others. Table definitions can declare keys inside `CREATE TABLE` or afterwards (`ALTER TABLE ... ADD CONSTRAINT`, `CREATE UNIQUE INDEX`, the way `pg_dump` writes them).
+
+Excel workbooks load one table per sheet, skip title rows above the header, and keep dates as dates.
+
+Filters take equals, isn't, more/less than, at least/at most, and "within the last N days" (counted back from the newest date in the column, so results don't drift).
+
 ## What v1 doesn't do
 
-No model drafting yet (the rule-based draft is the only one). No Excel. No warehouse connections. It doesn't compute the metric, write dbt YAML, or run entity resolution. It tells you whether those are worth starting. Decisions are in [`docs/adr/`](docs/adr), the spec and both design reviews in [`docs/`](docs).
+Model drafting needs your own Gemini key; there's no hosted one. Database connections are CLI only (a browser can't reach a database), and BigQuery and Snowflake aren't in yet. It doesn't compute the metric, write dbt YAML, or run entity resolution. It tells you whether those are worth starting. Decisions are in [`docs/adr/`](docs/adr), the spec and both design reviews in [`docs/`](docs).
 
 ## Layout
 

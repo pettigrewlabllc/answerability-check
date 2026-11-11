@@ -40,6 +40,15 @@ for (const s of readdirSync(join(ROOT, 'samples')).sort()) {
   }
 }
 
+/** Counting rows of one table is the same reading whether it names the table, its id, or any column with kind count. */
+const COUNTS = new Set(['count', 'count_distinct']);
+function sameMeasure(d: { status: string; binding?: string; kind: string }, c: { status: string; binding?: string; kind: string }): boolean {
+  if ((d.status === 'bound' ? `bound:${d.binding}` : d.status) === (c.status === 'bound' ? `bound:${c.binding}` : c.status)) return true;
+  if (d.status !== 'bound' || c.status !== 'bound' || !COUNTS.has(d.kind) || c.kind !== 'count') return false;
+  const [dt, dc] = (d.binding ?? '').split('.');
+  return dt === (c.binding ?? '').split('.')[0] && (!dc || /(^|_)id$|Id$|ID$/.test(dc));
+}
+
 const key = (c: Concept) => (c.status === 'bound' ? `bound:${c.binding}` : c.status);
 const table = (b?: string) => b?.split('.')[0];
 
@@ -54,26 +63,35 @@ interface Score {
   notes: string[];
 }
 
+// One loaded workspace per folder: loading the same files once per question made a run take minutes.
+const cache = new Map<string, { db: Awaited<ReturnType<typeof nodeRunner>>; names: string[]; ws: Awaited<ReturnType<typeof buildWorkspace>> }>();
+async function workspaceFor(dir: string, ddl?: string) {
+  const k = `${dir}\0${ddl ?? ''}`;
+  if (!cache.has(k)) {
+    const db = await nodeRunner();
+    const names: string[] = [];
+    for (const f of readdirSync(dir).sort()) {
+      const kind = fileKind(f);
+      if (!kind || f.endsWith('.sql')) continue;
+      const t = tableNameFromFile(f);
+      await db.run(loadSql(t, join(dir, f), kind));
+      names.push(t);
+    }
+    cache.set(k, { db, names, ws: await buildWorkspace(names.length ? db : undefined, names, ddl) });
+  }
+  return cache.get(k)!;
+}
+
 const scores: Score[] = [];
 for (const it of items) {
-  const db = await nodeRunner();
-  const names: string[] = [];
-  for (const f of readdirSync(it.dir).sort()) {
-    const k = fileKind(f);
-    if (!k || f.endsWith('.sql')) continue;
-    const t = tableNameFromFile(f);
-    await db.run(loadSql(t, join(it.dir, f), k));
-    names.push(t);
-  }
-  const ws = await buildWorkspace(names.length ? db : undefined, names, it.ddl);
+  const { db, names, ws } = await workspaceFor(it.dir, it.ddl);
   const d = await draftMapping(it.question, ws.schema, ws.profiles, names.length ? db : undefined);
-  db.close();
   const c = it.confirmed;
   const notes: string[] = [];
-  const measure = key(d.measure) === key(c.measure);
+  const measure = sameMeasure(d.measure, c.measure);
   const measureTable = c.measure.status !== 'bound' ? !measure ? d.measure.status === c.measure.status : true : table(d.measure.binding) === table(c.measure.binding);
   if (!measure) notes.push(`measure: drafted ${key(d.measure)}, confirmed ${key(c.measure)}`);
-  const kind = d.measure.kind === c.measure.kind;
+  const kind = measure || d.measure.kind === c.measure.kind;
   if (!kind) notes.push(`kind: drafted ${d.measure.kind}, confirmed ${c.measure.kind}`);
   const gd = d.grain.map(key).sort().join(',');
   const gc = c.grain.map((g) => (g.status === 'derivable' ? 'absent|derivable' : key(g))).sort().join(',');

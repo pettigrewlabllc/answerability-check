@@ -13,16 +13,21 @@
     "build:cli": "tsc -p tsconfig.cli.json",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "accuracy": "tsx scripts/accuracy.ts"
+    "accuracy": "tsx scripts/accuracy.ts",
+    "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
     "@duckdb/duckdb-wasm": "1.29.0",
     "@duckdb/node-api": "1.4.1-r.4",
+    "@google/genai": "1.50.1",
     "react": "19.2.0",
     "react-dom": "19.2.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "yaml": "2.8.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
+    "@playwright/test": "1.56.1",
     "@tailwindcss/vite": "4.1.16",
     "@types/node": "24.9.1",
     "@types/react": "19.2.2",
