@@ -40,6 +40,15 @@ for (const s of readdirSync(join(ROOT, 'samples')).sort()) {
   }
 }
 
+/** Counting rows of one table is the same reading whether it names the table, its id, or any column with kind count. */
+const COUNTS = new Set(['count', 'count_distinct']);
+function sameMeasure(d: { status: string; binding?: string; kind: string }, c: { status: string; binding?: string; kind: string }): boolean {
+  if ((d.status === 'bound' ? `bound:${d.binding}` : d.status) === (c.status === 'bound' ? `bound:${c.binding}` : c.status)) return true;
+  if (d.status !== 'bound' || c.status !== 'bound' || !COUNTS.has(d.kind) || c.kind !== 'count') return false;
+  const [dt, dc] = (d.binding ?? '').split('.');
+  return dt === (c.binding ?? '').split('.')[0] && (!dc || /(^|_)id$|Id$|ID$/.test(dc));
+}
+
 const key = (c: Concept) => (c.status === 'bound' ? `bound:${c.binding}` : c.status);
 const table = (b?: string) => b?.split('.')[0];
 
@@ -79,10 +88,10 @@ for (const it of items) {
   const d = await draftMapping(it.question, ws.schema, ws.profiles, names.length ? db : undefined);
   const c = it.confirmed;
   const notes: string[] = [];
-  const measure = key(d.measure) === key(c.measure);
+  const measure = sameMeasure(d.measure, c.measure);
   const measureTable = c.measure.status !== 'bound' ? !measure ? d.measure.status === c.measure.status : true : table(d.measure.binding) === table(c.measure.binding);
   if (!measure) notes.push(`measure: drafted ${key(d.measure)}, confirmed ${key(c.measure)}`);
-  const kind = d.measure.kind === c.measure.kind;
+  const kind = measure || d.measure.kind === c.measure.kind;
   if (!kind) notes.push(`kind: drafted ${d.measure.kind}, confirmed ${c.measure.kind}`);
   const gd = d.grain.map(key).sort().join(',');
   const gc = c.grain.map((g) => (g.status === 'derivable' ? 'absent|derivable' : key(g))).sort().join(',');

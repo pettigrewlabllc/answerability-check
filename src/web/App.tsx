@@ -199,7 +199,7 @@ export function App() {
             >
               {files.length ? files.map((f) => f.name).join(', ') : copy.dropFiles}
             </button>
-            <input ref={fileInput} type="file" multiple accept=".csv,.tsv,.txt,.parquet,.json,.ndjson,.jsonl" className="hidden" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+            <input ref={fileInput} type="file" multiple accept=".csv,.tsv,.txt,.parquet,.json,.ndjson,.jsonl,.xlsx,.xlsm,.xls,.ods" className="hidden" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
           </div>
           <textarea
             value={ddl}

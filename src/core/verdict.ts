@@ -99,7 +99,8 @@ export function filterCondition(f: Filter): string | undefined {
   const col = bindingColumn(f.binding);
   if (f.status !== 'bound' || !f.applied || !f.op || f.value === undefined || f.value === '' || !col) return undefined;
   const text = `trim(CAST(${qi(col)} AS VARCHAR))`;
-  const date = `TRY_CAST(${text} AS DATE)`;
+  // ISO, 2021/1/1 and US 3/14/2023 all read as dates
+  const date = `COALESCE(TRY_CAST(${text} AS DATE), TRY_CAST(try_strptime(${text}, '%m/%d/%Y') AS DATE))`;
   const num = `TRY_CAST(${text} AS DOUBLE)`;
   if (f.op === '=') return `${text} = ${ql(f.value)}`;
   if (f.op === '!=') return `${text} <> ${ql(f.value)}`;

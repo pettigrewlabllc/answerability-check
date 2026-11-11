@@ -1,7 +1,7 @@
 // The rule-based draft of a reading: a best guess from the question's words, the table and column
 // names, and the values of small text columns. Always shown for the user to fix and confirm.
 import { nameTokens } from './links.js';
-import type { Concept, Filter, Mapping, MeasureKind } from './mapping.js';
+import type { Concept, Filter, FilterOp, Mapping, MeasureKind } from './mapping.js';
 import type { ColumnProfile, TableProfile } from './profile.js';
 import { qi, type QueryRunner } from './runner.js';
 import type { Column, Schema, Table } from './schema.js';
@@ -44,6 +44,13 @@ const STOP = new Set([
 
 /** State words ("active devices", "open tickets") narrow what's counted; they're filters, not the measure. */
 const FILTER_WORDS = new Set(['active', 'inactive', 'current', 'open', 'closed', 'recent', 'paying', 'paid', 'churned', 'new']);
+
+/** Words that ask for money: the measure is an amount column, summed, not a count of rows. */
+const MONEY_WORDS = new Set(['sales', 'sale', 'revenue', 'revenues', 'payment', 'payments', 'make', 'made', 'earn', 'earned', 'earning', 'earnings', 'collect', 'collected', 'income', 'spend', 'spent', 'fare', 'fares', 'amount', 'billed', 'takings', 'turnover', 'money', 'paid']);
+const MONEY_COLS = new Set(['amount', 'total', 'revenue', 'fare', 'sale', 'price', 'paid', 'payment', 'receipt', 'cost', 'value']);
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+/** Grain words that are parts of a date: a breakdown by them is derived from a date column. */
+const TIME_PARTS = new Set(['hour', 'weekday', 'month', 'week', 'quarter', 'year', 'day', 'date', 'time']);
 
 const AVG_WORDS = /\b(average|avg|mean|median|rate|typical|percent|percentage|share)\b/;
 const AVG_COLUMN = /(pct|rate|percent|ratio|avg|share|median)/i;
@@ -144,11 +151,17 @@ function bestColumn(cols: ColInfo[], term: string, role: Role, preferTables: Set
 
 const bind = (c: ColInfo) => `${c.table.name}.${c.col.name}`;
 
+const BREAK = new Set([
+  'in', 'for', 'of', 'by', 'per', 'across', 'with', 'from', 'at', 'and', 'or', 'do', 'does', 'did', 'have', 'has', 'are', 'is', 'were', 'was', 'this',
+  'that', 'next', 'on', 'during', 'since', 'before', 'after', 'into', 'to', 'about', 'under', 'through', 'within', 'between', 'via', 'among', 'than',
+  'get', 'got', 'give', 'gave', 'bring', 'brings', 'brought', 'make', 'made', 'come', 'came', 'go', 'went',
+]);
+
 /** Words after a trigger, up to the next preposition/verb, as a phrase. */
 function phraseAfter(w: string[], i: number, max = 3): number[] {
   const out: number[] = [];
   for (let j = i; j < w.length && out.length < max; j++) {
-    if (['in', 'for', 'of', 'by', 'per', 'across', 'with', 'from', 'at', 'and', 'or', 'do', 'does', 'did', 'have', 'has', 'are', 'is', 'were', 'was', 'this', 'that', 'next'].includes(w[j])) break;
+    if (BREAK.has(w[j])) break;
     out.push(j);
   }
   return out;
@@ -180,6 +193,28 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
     grain: [],
   };
 
+  // 0. Dates: "in 2022", "during January 2024", "since 2023", "before 2020" become a range on a
+  // date column (bound once the measure's table is known).
+  const dateRange: { op: FilterOp; value: string }[] = [];
+  let dateWords = '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  for (let i = 0; i < w.length && !dateRange.length; i++) {
+    if (!/^(19|20)\d{2}$/.test(w[i])) continue;
+    const y = Number(w[i]);
+    const mi = i > 0 ? MONTHS.indexOf(w[i - 1]) : -1;
+    const pi = mi >= 0 ? i - 2 : i - 1;
+    const prep = pi >= 0 ? w[pi] : '';
+    const start = mi >= 0 ? `${y}-${pad(mi + 1)}-01` : `${y}-01-01`;
+    const end = mi >= 0 ? (mi === 11 ? `${y + 1}-01-01` : `${y}-${pad(mi + 2)}-01`) : `${y + 1}-01-01`;
+    if (prep === 'since') dateRange.push({ op: '>=', value: start });
+    else if (prep === 'after') dateRange.push({ op: '>=', value: end });
+    else if (prep === 'before') dateRange.push({ op: '<', value: start });
+    else if (['in', 'during', 'for', 'of', 'throughout'].includes(prep)) dateRange.push({ op: '>=', value: start }, { op: '<', value: end });
+    else continue; // "movies from 1995" is about the movie, not when something happened
+    [i, mi >= 0 ? i - 1 : -1, pi].filter((x) => x >= 0).forEach((x) => used.add(x));
+    dateWords = [mi >= 0 ? w[i - 1] : '', w[i]].filter(Boolean).join(' ');
+  }
+
   const ties = new Map<Filter, { col: ColInfo; raw: string }[]>();
   // 1. Values: words or two-word phrases equal to a value in a small text column become filters.
   if (db) {
@@ -188,8 +223,9 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
     const lastWord = question.trim().replace(/[^A-Za-z0-9]+$/, '').split(/\s+/).pop() ?? '';
     const upto = /^[A-Z]/.test(lastWord) ? w.length : w.length - 1;
     for (let i = 0; i < upto; i++) {
+      if (used.has(i)) continue;
       if (!STOP.has(w[i])) phrases.push({ text: w[i], idx: [i] });
-      if (i + 1 < upto) phrases.push({ text: `${w[i]} ${w[i + 1]}`, idx: [i, i + 1] });
+      if (i + 1 < upto && !used.has(i + 1)) phrases.push({ text: `${w[i]} ${w[i + 1]}`, idx: [i, i + 1] });
     }
     const hits = new Map<string, { col: ColInfo; raw: string; rank: number }[]>();
     const list = phrases.filter((x) => x.text.length >= 3);
@@ -217,6 +253,27 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
       m.filters.push(f);
       if (h.filter((x) => x.rank === best.rank).length > 1) ties.set(f, h.filter((x) => x.rank === best.rank));
     }
+    // A name typed short ("from JFK", "in Brooklyn") can be one word of a stored value ("JFK Airport").
+    // Only for capitalised words, and only when exactly one value anywhere contains that word.
+    const original = question.replace(/'s\b/g, '').replace(/[^A-Za-z0-9\s-]/g, ' ').split(/\s+/).filter(Boolean);
+    for (let i = 1; i < Math.min(original.length, w.length); i++) {
+      if (used.has(i) || !/^[A-Z]/.test(original[i]) || w[i].length < 2 || STOP.has(w[i])) continue;
+      const x = w[i].replace(/'/g, "''");
+      const found: { col: ColInfo; raw: string }[] = [];
+      for (const c of cols) {
+        const p = c.profile;
+        if (!p || p.distinct === 0 || p.distinct > 1000 || !['free_text', 'code'].includes(p.format)) continue;
+        const v = `lower(trim(CAST(${qi(c.col.name)} AS VARCHAR)))`;
+        const rows = await db.all(
+          `SELECT DISTINCT trim(CAST(${qi(c.col.name)} AS VARCHAR)) AS raw FROM ${qi(c.table.name)} WHERE ${v} LIKE '${x} %' OR ${v} LIKE '% ${x}' OR ${v} LIKE '% ${x} %' ORDER BY 1 LIMIT 3`,
+        );
+        for (const r of rows) found.push({ col: c, raw: String(r.raw) });
+        if (found.length > 1) break;
+      }
+      if (found.length !== 1) continue;
+      used.add(i);
+      m.filters.push({ concept: found[0].raw, binding: bind(found[0].col), status: 'bound', op: '=', value: found[0].raw, applied: true });
+    }
   }
 
   // 2. Grain: "by / per / each / across / which X". Try the phrase's words from the last one back.
@@ -224,13 +281,60 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
   for (let i = 0; i < w.length - 1; i++) {
     if (['by', 'per', 'each', 'across'].includes(w[i]) || (i === 0 && w[i] === 'which')) grainAt.push(phraseAfter(w, i + 1).filter((j) => !used.has(j)));
   }
+  const timeGrain: Concept[] = [];
   for (const idx of grainAt) {
     const terms = idx.filter((j) => !STOP.has(w[j]));
+    const timeWord = idx.map((j) => w[j]).map(sing).find((x) => TIME_PARTS.has(x));
+    // "by month", "each hour of the day": a part of a date, unless a column is literally named for it
+    if (timeWord && !cols.some((c) => nameTokens(c.col.name).includes(timeWord))) {
+      const g: Concept = { concept: timeWord, status: 'derivable' };
+      idx.forEach((j) => used.add(j));
+      m.grain.push(g);
+      timeGrain.push(g);
+      continue;
+    }
     if (!terms.length) continue;
     let found: Concept | undefined;
     let foundScore = 0;
-    const order = terms.some((j) => possessive.has(j)) ? terms.filter((j) => possessive.has(j)) : [...terms].reverse();
-    for (const j of order) {
+    const possessed = terms.some((j) => possessive.has(j));
+    // A column named with every word of the phrase ("billing country" -> billing_country) is it.
+    if (!possessed && terms.length >= 2) {
+      const want = terms.map((j) => sing(w[j]));
+      const full = cols.filter((c) => want.every((x) => nameTokens(c.col.name).includes(x)));
+      const pick = full.find((c) => c.label) ?? full.find((c) => !c.idLike) ?? full[0];
+      if (pick) {
+        found = { concept: want.join(' '), binding: bind(pick), status: 'bound' };
+        foundScore = Infinity;
+      }
+    }
+    // English puts the head last: "committee type" is a type (of committee), not a committee.
+    // When the earlier words name a table and the last word names a column in it, that column is the grain.
+    // ...and when the head word is itself a table with a label ("film category" -> category.name), that label.
+    if (foundScore !== Infinity && !possessed && terms.length >= 2) {
+      const head = sing(w[terms[terms.length - 1]]);
+      const ht = bestTable(schema, head);
+      const hl = ht && score(head, ht.name) === 3 ? labelColumn(cols, ht) : undefined;
+      if (ht && hl) {
+        found = { concept: terms.map((x) => sing(w[x])).join(' '), binding: `${ht.name}.${hl.name}`, status: 'bound' };
+        foundScore = Infinity;
+      }
+    }
+    if (foundScore !== Infinity && !possessed && terms.length >= 2) {
+      const head = sing(w[terms[terms.length - 1]]);
+      const modTables = new Set(
+        terms
+          .slice(0, -1)
+          .flatMap((j) => schema.tables.filter((t) => score(sing(w[j]), t.name) >= 2))
+          .map((t) => t.name),
+      );
+      const c = modTables.size ? bestColumn(cols.filter((x) => modTables.has(x.table.name)), head, 'grain', modTables, mentionScore) : undefined;
+      if (c) {
+        found = { concept: terms.map((x) => sing(w[x])).join(' '), binding: bind(c), status: 'bound' };
+        foundScore = Infinity;
+      }
+    }
+    const order = possessed ? terms.filter((j) => possessive.has(j)) : [...terms].reverse();
+    for (const j of foundScore === Infinity ? [] : order) {
       const term = sing(w[j]);
       const c = bestColumn(cols, term, 'grain', mentioned, mentionScore);
       const t = bestTable(schema, term);
@@ -328,6 +432,42 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
     }
   }
   if (!done) m.measure = { concept: 'rows', kind: 'count', status: 'absent' };
+
+  // Money: "total sales", "how much did we make", "revenue" ask for an amount, summed.
+  // If the measure isn't already a money column, use the best amount column instead of a row count.
+  const isMoney = (c: ColInfo) => c.numeric && nameTokens(c.col.name).some((t) => MONEY_COLS.has(t));
+  const moneyWord = w.find((x, i) => MONEY_WORDS.has(x) && !m.grain.some((g) => g.concept.split(' ').includes(sing(x))) && i >= 0);
+  const current = cols.find((c) => bind(c) === m.measure.binding);
+  if ((moneyWord || howMuch >= 0) && howMany < 0 && !(current && isMoney(current))) {
+    const mt = m.measure.binding?.split('.')[0];
+    const moneyTables = new Set(w.filter((x) => MONEY_WORDS.has(x)).flatMap((x) => schema.tables.filter((t) => score(sing(x), t.name) >= 2).map((t) => t.name)));
+    let best: { c: ColInfo; s: number } | undefined;
+    for (const c of cols) {
+      if (!isMoney(c)) continue;
+      const toks = nameTokens(c.col.name);
+      let s = 0;
+      if (c.table.name === mt) s += 2;
+      if (moneyTables.has(c.table.name)) s += 2;
+      if (mentioned.has(c.table.name)) s += 1;
+      if (w.some((x) => !STOP.has(x) && toks.includes(sing(x)))) s += 2;
+      if (toks.includes('total') || toks.includes('amount')) s += 1;
+      if (toks.includes('unit')) s -= 1;
+      if (!best || s > best.s) best = { c, s };
+    }
+    if (best) setColumnMeasure(best.c, moneyWord ?? 'amount');
+  }
+
+  // Bind the date range, and the date a time-part grain is derived from, to the measure's table.
+  const dateCol = (() => {
+    const mt = m.measure.binding?.split('.')[0];
+    const ds = cols.filter((c) => c.table.name === mt && (c.profile ? c.profile.format === 'date' : c.col.type === 'date' || c.col.type === 'timestamp'));
+    return ds.find((c) => w.some((x) => !STOP.has(x) && nameTokens(c.col.name).includes(sing(x)))) ?? ds.find((c) => /date|time|created|at$/i.test(c.col.name)) ?? ds[0];
+  })();
+  for (const r of dateRange) {
+    m.filters.push(dateCol ? { concept: dateWords, binding: bind(dateCol), status: 'bound', op: r.op, value: r.value, applied: true } : { concept: dateWords, status: 'absent' });
+    if (!dateCol) break;
+  }
+  for (const g of timeGrain) if (dateCol) g.from = bind(dateCol);
 
   // 4. Anything left that names a table or column is an entity; known concepts that match nothing are absent.
   const seen = new Set([m.measure.concept, ...m.grain.map((g) => g.concept), ...m.filters.map((f) => f.concept.toLowerCase())]);

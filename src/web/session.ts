@@ -3,7 +3,8 @@ import { linksFor, verdictsFor } from '../core/analyse';
 import type { Link } from '../core/links';
 import { draftMapping, type Question } from '../core/mapping';
 import { questionsFromYaml, type AnalysedQuestion } from '../core/report';
-import { loadFile, type LoadResult } from '../core/load';
+import { isExcel } from '../core/excel';
+import { loadFile, loadWorkbook, type LoadResult } from '../core/load';
 import { fileKind, tableNameFromFile } from '../core/runner';
 import { buildWorkspace, type Workspace } from '../core/workspace';
 import { getEngine } from './engine';
@@ -78,6 +79,15 @@ export async function loadUserInput(files: File[], ddl: string, progress?: Progr
   const used = new Set<string>();
   for (const [i, f] of files.entries()) {
     progress?.(f.name, i + 1, files.length);
+    if (isExcel(f.name)) {
+      const rs = await loadWorkbook(db, f.name, new Uint8Array(await f.arrayBuffer()), async (name, data) => {
+        await db.registerFile(name, data);
+        return name;
+      }, used);
+      results.push(...rs);
+      for (const r of rs) if (r.ok) loadedNames.push(r.table);
+      continue;
+    }
     const kind = fileKind(f.name);
     // two files with the same base name (orders.csv, orders.json) get distinct tables
     let t = tableNameFromFile(f.name);

@@ -98,7 +98,13 @@ const ABBREV: Record<string, string> = {
   addr: 'address', cty: 'county', st: 'state', num: 'number', no: 'number', nbr: 'number',
 };
 
+// -ies words whose singular ends in -ie (or doesn't change), not -y.
+const IE_PLURALS = new Set(['movies', 'cookies', 'zombies', 'calories', 'rookies', 'selfies', 'goalies', 'smoothies', 'genies', 'hoodies', 'sorties', 'prairies', 'pies', 'ties', 'lies']);
+const SAME_PLURALS = new Set(['series', 'species', 'news', 'status', 'bus', 'gas', 'analysis', 'basis']);
+
 function singular(w: string): string {
+  if (SAME_PLURALS.has(w)) return w;
+  if (IE_PLURALS.has(w)) return w.slice(0, -1);
   if (w.endsWith('ies') && w.length > 4) return w.slice(0, -3) + 'y';
   if (w.endsWith('ses') || w.endsWith('xes')) return w.slice(0, -2);
   if (w.endsWith('s') && !w.endsWith('ss') && w.length > 3) return w.slice(0, -1);

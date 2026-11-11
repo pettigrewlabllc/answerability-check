@@ -32,3 +32,31 @@ Pagila and Chinook run twice: CSV exports alone, and CSV plus their schema file.
   After both: 30/30, and the 15-case fixture and earlier samples are unchanged.
 - **Drafted reading: 4/20 right with no edits.** This is the honest number for the draft on
   questions it has never seen. See RESULTS.md for each miss.
+
+## Drafted reading, after tuning on these sets (2026-11-10)
+
+These 20 questions are now a tuning set: the rules below were written after reading their misses.
+The clean test is `heldout/*/questions-2.yml`, a second batch the labeller wrote afterwards.
+
+The scorer changed once: counting a table's rows is the same reading whether it names the
+table, its id, or any column with kind count (the labeller bound "how many trips" to
+`VendorID`). Under that scorer the first run was 6/20; after the rules below, 13/20.
+
+General rules added (each one a pattern, not a case):
+- Money words (sales, revenue, payments, make, collect, fares…) sum an amount column instead of
+  counting rows, preferring a column the question names (`fares` → `fare_amount`) and totals
+  over unit prices.
+- "in 2022", "during January 2024", "since 2023", "before 2020" become a date range on the
+  measure table's date column. "movies from 1995" doesn't: "from" a year describes the thing.
+- Dates written `2021/1/1` or `3/14/2023` are dates (profiles and filters).
+- "by month", "each hour of the day" are derived from a date column.
+- Phrases end at more prepositions and verbs ("tip on trips" is about the tip).
+- A column named with every word of the phrase wins ("billing country"); if the last word is a
+  table with a label, its label wins ("film category" → `category.name`).
+- A capitalised short name matches a stored value that contains it as a word, only when exactly
+  one value does ("from JFK" → `JFK Airport`).
+- "movies" singularises to "movie" (it was "movy").
+
+Still missed, and why: coded values ("cash" is payment_type 2, with no lookup table), a release
+year buried in a title, a multi-valued genres column, "sales rep" meaning an employee, and the
+line-level amount for a question filtered at line level.
