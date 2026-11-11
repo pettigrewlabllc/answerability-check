@@ -15,14 +15,11 @@ export interface Sheet {
 
 const cell = (v: unknown): string => {
   if (v === null || v === undefined) return '';
-  if (v instanceof Date) {
-    const iso = new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString();
-    return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : iso.slice(0, 19).replace('T', ' ');
-  }
   const s = String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+const pad = (n: number) => String(n).padStart(2, '0');
 const filled = (r: unknown[]) => r.filter((v) => v !== null && v !== undefined && String(v).trim() !== '').length;
 
 export function isExcel(file: string): boolean {
@@ -30,7 +27,22 @@ export function isExcel(file: string): boolean {
 }
 
 export function excelSheets(bytes: Uint8Array, file: string): Sheet[] {
-  const wb = XLSX.read(bytes, { type: 'array', cellDates: true, dense: true });
+  // Dates stay serial numbers here and are written out from the serial, so no timezone gets in.
+  const wb = XLSX.read(bytes, { type: 'array', cellDates: false, cellNF: true });
+  for (const n of wb.SheetNames) {
+    const ws = wb.Sheets[n];
+    for (const addr of Object.keys(ws)) {
+      if (addr[0] === '!') continue;
+      const c = ws[addr] as XLSX.CellObject;
+      if (c.t === 'n' && typeof c.v === 'number' && c.z && XLSX.SSF.is_date(String(c.z))) {
+        const d = XLSX.SSF.parse_date_code(c.v);
+        const day = `${d.y}-${pad(d.m)}-${pad(d.d)}`;
+        ws[addr] = { t: 's', v: d.H || d.M || d.S ? `${day} ${pad(d.H)}:${pad(d.M)}:${pad(Math.floor(d.S))}` : day };
+      } else if (c.t === 'd' && c.v instanceof Date) {
+        ws[addr] = { t: 's', v: c.v.toISOString().slice(0, 10) };
+      }
+    }
+  }
   const base = tableNameFromFile(file.replace(/\.(xlsx|xlsm|xls|ods)$/i, '.csv'));
   const nonEmpty = wb.SheetNames.filter((n) => {
     const ws = wb.Sheets[n];
@@ -38,7 +50,7 @@ export function excelSheets(bytes: Uint8Array, file: string): Sheet[] {
   });
   const out: Sheet[] = [];
   for (const name of nonEmpty) {
-    const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: false });
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true });
     if (!rows.length) continue;
     const width = Math.max(...rows.slice(0, 50).map(filled));
     if (width === 0) continue;

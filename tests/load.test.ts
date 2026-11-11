@@ -60,3 +60,32 @@ describe('loadFile on messy real-world files', () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe('Excel workbooks', () => {
+  it('loads each sheet as a table, skips title rows, keeps dates and quotes', async () => {
+    const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { loadWorkbook } = await import('../src/core/load');
+    const dir = mkdtempSync(join(tmpdir(), 'ac-xlsx-'));
+    const rs = await loadWorkbook(db, 'sales_report.xlsx', readFileSync(join(DIR, 'sales_report.xlsx')), async (name, data) => {
+      const p = join(dir, name);
+      writeFileSync(p, data);
+      return p;
+    });
+    expect(rs.map((r) => [r.table, r.ok, r.rows])).toEqual([
+      ['sales_report_orders', true, 3],
+      ['sales_report_customer_list', true, 2],
+    ]);
+    expect(rs[0].file).toBe('sales_report.xlsx › Orders');
+    expect(rs[0].warnings[0]).toContain('header is row 4');
+    const rows = await db.all(`SELECT order_date, amount FROM sales_report_orders ORDER BY order_id`);
+    expect(rows[0]).toEqual({ order_date: '2024-01-05', amount: '120.5' });
+    const [c] = await db.all(`SELECT name FROM sales_report_customer_list WHERE customer_id = 'C002'`);
+    expect(c.name).toBe('Bolt "Co"');
+  });
+  it('reports a file that is not a workbook instead of failing the run', async () => {
+    const { loadWorkbook } = await import('../src/core/load');
+    const rs = await loadWorkbook(db, 'broken.xlsx', new TextEncoder().encode('not a zip'), async (n) => n);
+    expect(rs[0].ok).toBe(false);
+  });
+});

@@ -60,3 +60,18 @@ General rules added (each one a pattern, not a case):
 Still missed, and why: coded values ("cash" is payment_type 2, with no lookup table), a release
 year buried in a title, a multi-valued genres column, "sales rep" meaning an employee, and the
 line-level amount for a question filtered at line level.
+
+## Batch 2, first run (2026-11-10, before any change for it)
+
+20 new questions the labeller wrote after the draft tuning, committed (`16698c9`) before the run.
+
+- **Verdicts: 28/30.**
+  - movielens q8 "average rating for each tag": the tool read *needs entity matching* (it joined
+    ratings to tags on `userId`, both non-unique); the label is *partly* (through movies, where
+    each movie has many tags, so ratings repeat per tag).
+  - movielens q11 "average rating by user age group": the tool read *partly* (the breakdown
+    isn't in the data, `GRAIN_UNAVAILABLE`); the label is *not answerable*. The definitions the
+    labeller was given say a missing breakdown is *partly*, so this one is the rule, not a bug.
+    Whether a question whose whole point is the breakdown should be *not answerable* is a product
+    call (noted for Joel).
+- **Drafted reading: 6/20.** The honest number for the draft on questions it has never seen.

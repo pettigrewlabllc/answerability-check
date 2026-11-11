@@ -224,7 +224,7 @@ export async function computeVerdict(
           add({ code: 'WEAK_LINK', outcome: 'partly', link: e.link.id, detail: `${label}: only ${rate} find a match. The rest fall out of any answer. Examples: ${examples.slice(0, 4).join('; ')}.` });
           break;
         case 'many_to_many':
-          add({ code: 'MANY_TO_MANY', outcome: 'partly', link: e.link.id, detail: `${label}: neither side is a declared key, so rows can match many-to-many. Going through the table that owns this key is usually the fix.` });
+          add({ code: 'MANY_TO_MANY', outcome: 'partly', link: e.link.id, detail: `${label}: neither side is unique, so rows can match many-to-many. Going through the table that owns this key is usually the fix.` });
           break;
         case 'broken':
           add({ code: 'LINK_BROKEN', outcome: 'not_answerable', link: e.link.id, detail: `${label} looks like a key, but only ${rate} find a match. Examples that don't: ${examples.slice(0, 4).join('; ')}.` });

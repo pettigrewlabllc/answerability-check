@@ -468,7 +468,9 @@ export function directedClass(
     }
     if (!toUnique) {
       if (!fromUnique) {
-        if (maxContain >= t.entity_min) return { ...base, cls: 'entity_match', why: 'Neither side is unique, so this is a many-to-many match.', matched };
+        // Two non-unique ids (ratings.movieId, tags.movieId) are siblings under a shared parent:
+        // rows multiply many-to-many. Matching records by attributes (entity_match) is above.
+        if (maxContain >= t.entity_min) return { ...base, cls: 'many_to_many', fanout: true, why: 'Neither side is unique, so rows match many-to-many.', matched };
         return { ...base, cls: 'none', why: 'Too little overlap.', matched };
       }
       // one-to-many: travelling this way multiplies rows
