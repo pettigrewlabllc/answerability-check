@@ -55,6 +55,7 @@ export function Evidence({ link, hop, onClose }: { link: Link; hop?: Hop; onClos
           {copy.forThisQuestion(pct(hop.matched), !!hop.filtered, copy.legend[hop.cls === 'none' ? 'broken' : hop.cls] ?? hop.cls)}
         </p>
       )}
+      {hop?.filtered && <p className="mt-2 text-xs font-medium uppercase text-muted">{copy.overallNoFilter}</p>}
       <div className="mt-2 grid gap-2 md:grid-cols-2">
         <Direction from={link.a.table} to={link.b.table} d={link.class_from_a} rows={d?.rows_a} matchedN={d?.matched_rows_a_n} examples={d?.unmatched_examples_a} />
         <Direction from={link.b.table} to={link.a.table} d={link.class_from_b} rows={d?.rows_b} matchedN={d?.matched_rows_b_n} examples={d?.unmatched_examples_b} />

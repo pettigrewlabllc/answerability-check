@@ -132,6 +132,7 @@ export const copy = {
   evidenceHeading: 'Evidence',
   forThisQuestion: (pct: string, filtered: boolean, cls: string) =>
     `For the question you're looking at${filtered ? ', with its filter' : ''}: ${pct} of rows find a match. ${cls}.`,
+  overallNoFilter: 'Across all rows, without your filter',
   evidenceClose: 'Close',
   matchedRows: (m: number, n: number, pct: string, from: string) => `${m.toLocaleString()} of ${n.toLocaleString()} ${from} rows (${pct}) find a match.`,
   unmatchedExamples: 'Rows that don’t match, for example:',

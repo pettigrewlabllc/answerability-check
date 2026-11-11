@@ -41,6 +41,15 @@ const SAMPLES: Record<SampleId, { dir: string; files: string[]; ddl?: boolean; l
 
 let loadedNames: string[] = [];
 
+// One load at a time: two at once (a double tap, or React running an effect twice in dev) would
+// drop each other's tables halfway through.
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 async function reset() {
   const db = await getEngine();
   for (const t of loadedNames) await db.run(`DROP TABLE IF EXISTS "${t.replace(/"/g, '""')}"`);
@@ -56,7 +65,11 @@ async function finish(tables: string[], ddl: string | undefined, label: string, 
   return { ws, links, tables, ddl, label, files };
 }
 
-export async function loadSample(id: SampleId, progress?: Progress): Promise<{ loaded: Loaded; questions: Question[] }> {
+export function loadSample(id: SampleId, progress?: Progress): Promise<{ loaded: Loaded; questions: Question[] }> {
+  return oneAtATime(() => loadSampleNow(id, progress));
+}
+
+async function loadSampleNow(id: SampleId, progress?: Progress): Promise<{ loaded: Loaded; questions: Question[] }> {
   await reset();
   const s = SAMPLES[id];
   const db = await getEngine();
@@ -75,7 +88,11 @@ export async function loadSample(id: SampleId, progress?: Progress): Promise<{ l
   return { loaded: await finish([...loadedNames], ddl, s.label, results), questions };
 }
 
-export async function loadUserInput(files: File[], ddl: string, progress?: Progress): Promise<Loaded> {
+export function loadUserInput(files: File[], ddl: string, progress?: Progress): Promise<Loaded> {
+  return oneAtATime(() => loadUserInputNow(files, ddl, progress));
+}
+
+async function loadUserInputNow(files: File[], ddl: string, progress?: Progress): Promise<Loaded> {
   await reset();
   const db = await getEngine();
   const results: LoadResult[] = [];

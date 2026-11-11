@@ -55,13 +55,17 @@ export function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const evidenceRef = useRef<HTMLDivElement>(null);
 
+  // Only the latest action may show an error: an older one finishing late must not leave a banner
+  // over a screen that loaded fine.
+  const latest = useRef(0);
   const guard = useCallback(async (label: string, fn: () => Promise<void>) => {
+    const me = ++latest.current;
     setBusy(label);
     setError(null);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (me === latest.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
     }

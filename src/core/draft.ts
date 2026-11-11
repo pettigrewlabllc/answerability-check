@@ -279,6 +279,14 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
   // 2. Grain: "by / per / each / across / which X". Try the phrase's words from the last one back.
   const grainAt: number[][] = [];
   for (let i = 0; i < w.length - 1; i++) {
+    // "per 1,000 people", "per 100k residents" is a rate, not a breakdown: it has to be worked out.
+    if (w[i] === 'per' && /^\d/.test(w[i + 1])) {
+      const idx = [i, ...phraseAfter(w, i + 1, 4)].filter((j) => !used.has(j));
+      const text = question.match(/per\s+[\d,.]+\s*k?\s+\w+/i)?.[0] ?? idx.map((j) => w[j]).join(' ');
+      m.entities.push({ concept: text, status: 'derivable' });
+      idx.forEach((j) => used.add(j));
+      continue;
+    }
     if (['by', 'per', 'each', 'across'].includes(w[i]) || (i === 0 && w[i] === 'which')) grainAt.push(phraseAfter(w, i + 1).filter((j) => !used.has(j)));
   }
   const timeGrain: Concept[] = [];

@@ -302,6 +302,8 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
  * values from each A column, checked against every distinct value of each B column.
  * Returns the pairs whose overlap reaches the probe threshold, in input order.
  */
+let probeSeq = 0;
+
 async function overlapBatch(db: QueryRunner, pairs: { a: Side; b: Side }[]): Promise<{ a: Side; b: Side }[]> {
   const key = (s: Side) => `${s.table}\u0000${s.columns[0]}`;
   const ids = new Map<string, number>();
@@ -316,27 +318,31 @@ async function overlapBatch(db: QueryRunner, pairs: { a: Side; b: Side }[]): Pro
   }
   const aIds = new Set(pairs.map((p) => ids.get(key(p.a))!));
   const bIds = new Set(pairs.map((p) => ids.get(key(p.b))!));
-  await db.run(`CREATE OR REPLACE TEMP TABLE __ac_vals (col_id INTEGER, v VARCHAR)`);
-  await db.run(`CREATE OR REPLACE TEMP TABLE __ac_samp (col_id INTEGER, v VARCHAR)`);
+  // Names unique to this call: two analyses running at once (a double tap) must not share them.
+  const tag = `${Date.now().toString(36)}_${(probeSeq++).toString(36)}`;
+  const vals = `__ac_vals_${tag}`;
+  const samp = `__ac_samp_${tag}`;
+  await db.run(`CREATE OR REPLACE TEMP TABLE ${vals} (col_id INTEGER, v VARCHAR)`);
+  await db.run(`CREATE OR REPLACE TEMP TABLE ${samp} (col_id INTEGER, v VARCHAR)`);
   try {
     for (const [id, s] of sides) {
       const v = `trim(CAST(${qi(s.columns[0])} AS VARCHAR))`;
-      if (bIds.has(id)) await db.run(`INSERT INTO __ac_vals SELECT DISTINCT ${id}, ${v} FROM ${qi(s.table)} WHERE ${v} <> ''`);
+      if (bIds.has(id)) await db.run(`INSERT INTO ${vals} SELECT DISTINCT ${id}, ${v} FROM ${qi(s.table)} WHERE ${v} <> ''`);
       if (aIds.has(id)) {
         await db.run(
-          `INSERT INTO __ac_samp SELECT ${id}, v FROM (SELECT DISTINCT ${v} AS v FROM ${qi(s.table)} WHERE ${v} <> '') USING SAMPLE reservoir(200 ROWS) REPEATABLE (42)`,
+          `INSERT INTO ${samp} SELECT ${id}, v FROM (SELECT DISTINCT ${v} AS v FROM ${qi(s.table)} WHERE ${v} <> '') USING SAMPLE reservoir(200 ROWS) REPEATABLE (42)`,
         );
       }
     }
-    const rows = await db.all(`WITH n AS (SELECT col_id, count(*) AS n FROM __ac_samp GROUP BY 1)
+    const rows = await db.all(`WITH n AS (SELECT col_id, count(*) AS n FROM ${samp} GROUP BY 1)
       SELECT s.col_id AS a, v.col_id AS b, count(*) * 1.0 / max(n.n) AS o
-      FROM __ac_samp s JOIN __ac_vals v ON s.v = v.v JOIN n ON n.col_id = s.col_id
+      FROM ${samp} s JOIN ${vals} v ON s.v = v.v JOIN n ON n.col_id = s.col_id
       GROUP BY 1, 2`);
     const hit = new Set(rows.filter((r) => Number(r.o) >= THRESHOLDS.overlap_probe).map((r) => `${r.a}:${r.b}`));
     return pairs.filter((p) => hit.has(`${ids.get(key(p.a))}:${ids.get(key(p.b))}`));
   } finally {
-    await db.run(`DROP TABLE IF EXISTS __ac_vals`);
-    await db.run(`DROP TABLE IF EXISTS __ac_samp`);
+    await db.run(`DROP TABLE IF EXISTS ${vals}`);
+    await db.run(`DROP TABLE IF EXISTS ${samp}`);
   }
 }
 

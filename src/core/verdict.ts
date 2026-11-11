@@ -200,7 +200,9 @@ export async function computeVerdict(
         filtered = true;
         const drivingRows = ev.rows_a - ev.null_rows_a;
         const matchedN = ev.matched_rows_a_n;
-        if (CLASS_RANK[dc.cls] > CLASS_RANK['weak'] || dc.cls === 'none') {
+        // The filter breaks the link only if it makes things worse than they already were. A link
+        // that is weak or attribute-only with or without the filter gets its usual reason below.
+        if ((CLASS_RANK[dc.cls] > CLASS_RANK['weak'] || dc.cls === 'none') && CLASS_RANK[dc.cls] > CLASS_RANK[e.dc.cls]) {
           add({
             code: 'FILTER_BREAKS_LINK',
             outcome: 'not_answerable',

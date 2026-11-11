@@ -241,6 +241,31 @@ describe('samples end to end', () => {
     const back = questionsFromYaml(a.yaml);
     expect(back[1].mapping!.filters[0].value).toBe('Connecticut');
   });
+  it('a filter that changes nothing does not "break" an attribute-only link', async () => {
+    const r = await nodeRunner();
+    for (const f of devices) await r.run(loadSql(f.replace('.csv', ''), join(root, 'device-fleet', f), 'csv'));
+    const ws = await buildWorkspace(r, devices.map((f) => f.replace('.csv', '')));
+    const links = await linksFor(ws, r);
+    const q = {
+      id: 'q1',
+      text: 'How many active devices does each enterprise organization have?',
+      mapping: {
+        status: 'confirmed' as const,
+        drafted_by: 'person' as const,
+        measure: { concept: 'devices', status: 'bound' as const, binding: 'device_telemetry.device_guid', kind: 'count_distinct' as const },
+        entities: [],
+        filters: [
+          { concept: 'enterprise', status: 'bound' as const, binding: 'crm_organizations.segment', op: '=' as const, value: 'enterprise', applied: true },
+          { concept: 'active', status: 'bound' as const, binding: 'device_telemetry.last_seen_at', op: 'last_days' as const, value: '30', applied: true },
+        ],
+        grain: [{ concept: 'organization', status: 'bound' as const, binding: 'crm_organizations.org_name' }],
+      },
+    };
+    const [out] = await verdictsFor(ws, [q], links, r);
+    r.close();
+    expect(out.verdict!.outcome).toBe('needs_entity_matching');
+    expect(out.verdict!.reasons.map((x) => x.code)).not.toContain('FILTER_BREAKS_LINK');
+  });
   it('a saved questions.yml, loaded again, gives the same file back', async () => {
     for (const [dir, files] of [['us-counties', counties], ['device-fleet', devices]] as const) {
       const first = await run(dir, [...files]);
