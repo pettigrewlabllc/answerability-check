@@ -1,0 +1,6 @@
+# Written before the tool ran on these files.
+q7: answerable   # ratings.movieId -> movies 100836/100836; many-to-one; top is Forrest Gump (329)
+q8: partly       # ratings joins tags only on movieId, and a movie has many tags: joining gives 233213 rows against 48287 ratings of tagged movies, so ratings are repeated per tag row
+q9: answerable   # single table; timestamp is unix seconds so range given in epoch values; 6418 ratings in 2018
+q10: answerable  # single table tags, userId on every row (top user 474 with 1507 tags)
+q11: not_answerable   # no user table: userId is only an id, no age or demographics anywhere

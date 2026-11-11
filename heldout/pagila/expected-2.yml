@@ -1,0 +1,6 @@
+# Written before the tool ran on these files.
+q7: answerable   # rental->inventory 51805/51805, inventory->film 4581/4581, many-to-one chain; top film CAT CONEHEADS (123 rentals)
+q8: answerable   # film_actor.actor_id -> actor 5462/5462; count of films per actor, breakdown is the parent of the counted table, no fan-out (top actor 42 films)
+q9: partly       # month is not a column, derived from rental_date (9061 rentals in 2023); filter column is bound
+q10: answerable  # payment.staff_id -> staff 51061/51061; 3072 payments in the range, from 2 staff; many-to-one
+q11: not_answerable   # no birth date or age on customer or anywhere else

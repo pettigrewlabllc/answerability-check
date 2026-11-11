@@ -1,0 +1,6 @@
+# Written before the tool ran on these files.
+q7: answerable   # DOLocationID -> taxi_zones 2964624/2964624; many-to-one lookup. Borough has 'Unknown' and 'N/A' values, a labelling quirk, not a join gap
+q8: answerable   # PULocationID -> taxi_zones 100% match; top zone JFK Airport (145240 trips)
+q9: answerable   # single table; 1098375 trips in the range, tolls_amount never null
+q10: answerable  # single table; 199155 trips with passenger_count > 2 (140162 rows have no count, left out as unknown)
+q11: not_answerable   # no rating or feedback column, and no trip id either
