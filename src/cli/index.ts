@@ -13,6 +13,7 @@ import { loadFile, loadWorkbook } from '../core/load.js';
 import { fileKind, tableNameFromFile } from '../core/runner.js';
 import { buildWorkspace } from '../core/workspace.js';
 import { DEFAULT_MODEL, geminiComplete } from '../engine/gemini.js';
+import { connectSource, redact } from '../engine/connect.js';
 import { nodeRunner } from '../engine/node.js';
 
 const HELP = `answerability-check: can your data answer the question?
@@ -20,10 +21,18 @@ const HELP = `answerability-check: can your data answer the question?
 Usage:
   answerability-check --data <dir|file...> [--ddl schema.sql] --questions questions.yml [--out result.yml]
   answerability-check --ddl schema.sql --questions questions.yml
+  answerability-check --connect "$DATABASE_URL" --questions questions.yml
 
 Options:
   --data <path>       a folder of CSV/Parquet/JSON/Excel files, or a single file (repeatable)
   --ddl <file>        CREATE TABLE statements (Postgres/ANSI, Snowflake, BigQuery types)
+  --connect <url>     read tables straight from a database, read-only: postgres://…, mysql://…,
+                      sqlite:<file> or duckdb:<file>. Declared keys come along. Pass the URL
+                      from an environment variable so the password stays out of your history.
+  --schema <name>     which schema to read (default public for Postgres, main for DuckDB/SQLite)
+  --tables <a,b,c>    only these tables
+  --max-rows <n>      skip a table bigger than this rather than copying it (default 20,000,000)
+  --views             read views too (off by default)
   --questions <file>  questions.yml with questions and, ideally, confirmed readings
   --out <file>        where to write the result (default: print to stdout)
   --draft-with-model  draft readings with Gemini instead of the rules (needs GEMINI_API_KEY;
@@ -41,11 +50,16 @@ async function main() {
       questions: { type: 'string' },
       out: { type: 'string' },
       'draft-with-model': { type: 'boolean' },
+      connect: { type: 'string' },
+      schema: { type: 'string' },
+      tables: { type: 'string' },
+      'max-rows': { type: 'string' },
+      views: { type: 'boolean' },
       model: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
-  if (values.help || !values.questions || (!values.data && !values.ddl)) {
+  if (values.help || !values.questions || (!values.data && !values.ddl && !values.connect)) {
     console.log(HELP);
     process.exit(values.help ? 0 : 1);
   }
@@ -82,7 +96,22 @@ async function main() {
       tables.push(name);
     }
   }
-  const ddl = values.ddl ? readFileSync(resolve(values.ddl), 'utf8') : undefined;
+  let connectedDdl = '';
+  if (values.connect) {
+    const t0 = Date.now();
+    const r = await connectSource(db, values.connect, {
+      schema: values.schema,
+      tables: values.tables?.split(',').map((x) => x.trim()).filter(Boolean),
+      maxRows: values['max-rows'] ? Number(values['max-rows']) : undefined,
+      views: values.views,
+    });
+    for (const n of r.notes) console.error(n);
+    console.error(`${redact(values.connect)}: ${r.tables.length} tables in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    tables.push(...r.tables);
+    connectedDdl = r.ddl;
+  }
+  const ddlText = [connectedDdl, values.ddl ? readFileSync(resolve(values.ddl), 'utf8') : ''].filter(Boolean).join('\n\n');
+  const ddl = ddlText || undefined;
   const ws = await buildWorkspace(tables.length ? db : undefined, tables, ddl);
   for (const p of ws.problems) console.error(`ddl statement ${p.statement}: ${p.message}`);
   if (!existsSync(resolve(values.questions))) throw new Error(`no such file: ${values.questions}`);
