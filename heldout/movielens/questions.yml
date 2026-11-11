@@ -1,0 +1,60 @@
+questions:
+  - id: q1
+    text: How many movies are in the catalog?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: movies, status: bound, binding: movies.movieId, kind: count_distinct }
+      entities: []
+      filters: []
+      grain: []
+  - id: q2
+    text: What's the average rating for each movie?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: rating, status: bound, binding: ratings.rating, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: movie, status: bound, binding: movies.title }
+  - id: q3
+    text: What's the average rating by genre?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: rating, status: bound, binding: ratings.rating, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: genre, status: derivable, from: movies.genres }
+  - id: q4
+    text: How many ratings did movies from 1995 get?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: ratings, status: bound, binding: ratings.rating, kind: count }
+      entities: []
+      filters:
+        - { concept: release_year, status: derivable, from: movies.title, op: "=", value: 1995, applied: true }
+      grain: []
+  - id: q5
+    text: How many ratings did each user give?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: ratings, status: bound, binding: ratings.rating, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: user, status: bound, binding: ratings.userId }
+  - id: q6
+    text: What's the box office revenue of the top-rated movies?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: box_office_revenue, status: absent, kind: sum }
+      entities: []
+      filters: []
+      grain:
+        - { concept: movie, status: bound, binding: movies.title }

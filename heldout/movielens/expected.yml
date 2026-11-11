@@ -1,0 +1,7 @@
+# Written before the tool ran on these files.
+q1: answerable   # single table movies, movieId unique (9742 rows)
+q2: answerable   # ratings.movieId -> movies 100836/100836 match; many-to-one lookup, title is on the parent side
+q3: partly       # genre is not a column: movies.genres is pipe-delimited (6891 of 9742 movies have several), so it must be split, and each rating then counts once per genre
+q4: partly       # release year is not a column, only inside the title text like "Toy Story (1995)" (9729 of 9742 titles); join ratings->movies matches 100%
+q5: answerable   # single table ratings, userId present on every row (610 users)
+q6: not_answerable   # no revenue or box office anywhere; links only holds imdbId/tmdbId
