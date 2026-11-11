@@ -54,20 +54,29 @@ interface Score {
   notes: string[];
 }
 
+// One loaded workspace per folder: loading the same files once per question made a run take minutes.
+const cache = new Map<string, { db: Awaited<ReturnType<typeof nodeRunner>>; names: string[]; ws: Awaited<ReturnType<typeof buildWorkspace>> }>();
+async function workspaceFor(dir: string, ddl?: string) {
+  const k = `${dir}\0${ddl ?? ''}`;
+  if (!cache.has(k)) {
+    const db = await nodeRunner();
+    const names: string[] = [];
+    for (const f of readdirSync(dir).sort()) {
+      const kind = fileKind(f);
+      if (!kind || f.endsWith('.sql')) continue;
+      const t = tableNameFromFile(f);
+      await db.run(loadSql(t, join(dir, f), kind));
+      names.push(t);
+    }
+    cache.set(k, { db, names, ws: await buildWorkspace(names.length ? db : undefined, names, ddl) });
+  }
+  return cache.get(k)!;
+}
+
 const scores: Score[] = [];
 for (const it of items) {
-  const db = await nodeRunner();
-  const names: string[] = [];
-  for (const f of readdirSync(it.dir).sort()) {
-    const k = fileKind(f);
-    if (!k || f.endsWith('.sql')) continue;
-    const t = tableNameFromFile(f);
-    await db.run(loadSql(t, join(it.dir, f), k));
-    names.push(t);
-  }
-  const ws = await buildWorkspace(names.length ? db : undefined, names, it.ddl);
+  const { db, names, ws } = await workspaceFor(it.dir, it.ddl);
   const d = await draftMapping(it.question, ws.schema, ws.profiles, names.length ? db : undefined);
-  db.close();
   const c = it.confirmed;
   const notes: string[] = [];
   const measure = key(d.measure) === key(c.measure);

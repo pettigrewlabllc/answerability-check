@@ -263,3 +263,15 @@ describe('draftMapping', () => {
 });
 
 void THRESHOLDS;
+
+describe('role-prefixed keys', () => {
+  it('splits acronyms and matches a role in front of a key name', async () => {
+    const { nameTokens, namesMatch } = await import('../src/core/links');
+    expect(nameTokens('PULocationID')).toEqual(['pu', 'location', 'id']);
+    expect(namesMatch('yellow_trips', 'PULocationID', 'taxi_zones', 'LocationID')).toBe(true);
+    expect(namesMatch('accounts', 'parent_account_id', 'accounts_dim', 'account_id')).toBe(true);
+    // codes and bare ids don't get the role rule
+    expect(namesMatch('invoice', 'billing_postal_code', 'customer', 'postal_code')).toBe(false);
+    expect(namesMatch('a', 'owner_id', 'b', 'id')).toBe(false);
+  });
+});

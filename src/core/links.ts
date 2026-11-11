@@ -108,6 +108,8 @@ function singular(w: string): string {
 export function nameTokens(name: string): string[] {
   return name
     .replace(/([a-z])([A-Z])/g, '$1_$2')
+    // an acronym before a word: PULocationID -> PU_Location_ID, HTTPServer -> HTTP_Server
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .replace(/([A-Za-z])(\d)/g, '$1_$2')
     .replace(/(\d)([A-Za-z])/g, '$1_$2')
     .toLowerCase()
@@ -133,7 +135,11 @@ export function namesMatch(ta: string, ca: string, tb: string, cb: string): bool
   // b is "<tableA>_id" and a is "id" in tableA (or the reverse)
   const prefixed = (bare: string, other: string, tableTokens: string[]) =>
     GENERIC.has(bare) && tableTokens.length > 0 && other === [tableTokens[tableTokens.length - 1], bare].join('_');
-  return prefixed(a, b, tA) || prefixed(b, a, tB);
+  // A role in front of a key's name is still that key: PULocationID / DOLocationID -> LocationID,
+  // parent_account_id -> account_id. Only for id-style names, not codes (billing_postal_code is an address).
+  const ID_END = /(^|_)(id|key|guid|uuid)$/;
+  const role = (long: string, short: string) => ID_END.test(short) && short.includes('_') && long.endsWith(`_${short}`);
+  return prefixed(a, b, tA) || prefixed(b, a, tB) || role(a, b) || role(b, a);
 }
 
 // ---------- attribute vs key ----------
