@@ -1,0 +1,52 @@
+questions:
+  - id: q7
+    text: average trip distance by dropoff borough
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: trip_distance, status: bound, binding: yellow_trips.trip_distance, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: dropoff_borough, status: bound, binding: taxi_zones.Borough }
+  - id: q8
+    text: Which pickup zone has the most trips?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: trips, status: bound, binding: yellow_trips.VendorID, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: pickup_zone, status: bound, binding: taxi_zones.Zone }
+  - id: q9
+    text: What did we collect in tolls from January 10 to January 20, 2024?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: tolls, status: bound, binding: yellow_trips.tolls_amount, kind: sum }
+      entities: []
+      filters:
+        - { concept: pickup_time, status: bound, binding: yellow_trips.tpep_pickup_datetime, op: ">=", value: "2024-01-10", applied: true }
+        - { concept: pickup_time, status: bound, binding: yellow_trips.tpep_pickup_datetime, op: "<", value: "2024-01-21", applied: true }
+      grain: []
+  - id: q10
+    text: how many trips had more than 2 people in the cab?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: trips, status: bound, binding: yellow_trips.VendorID, kind: count }
+      entities: []
+      filters:
+        - { concept: passengers, status: bound, binding: yellow_trips.passenger_count, op: ">", value: 2, applied: true }
+      grain: []
+  - id: q11
+    text: Average customer rating per trip
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: customer_rating, status: absent, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: trip, status: absent }

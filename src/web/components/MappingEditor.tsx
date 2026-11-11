@@ -69,7 +69,7 @@ function ConceptRow<T extends Concept>({ label, c, schema, onChange, onRemove, e
   );
 }
 
-export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mapping: Mapping; schema: Schema; onChange: (m: Mapping) => void; onConfirm: () => void }) {
+export function MappingEditor({ mapping, schema, onChange, onConfirm, note }: { mapping: Mapping; schema: Schema; onChange: (m: Mapping) => void; onConfirm: () => void; note?: string }) {
   const confirmed = mapping.status === 'confirmed';
   const problem = mappingProblem(mapping, schema);
   const set = (patch: Partial<Mapping>) => onChange({ ...mapping, ...patch, status: 'draft', drafted_by: 'person' });
@@ -105,6 +105,8 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm }: { mappin
   return (
     <div className="rounded-md border border-line bg-card/60 p-3">
       {mapping.drafted_by === 'rules' && <p className="mb-2 text-xs text-muted">{copy.draftedByRules}</p>}
+      {mapping.drafted_by === 'model' && <p className="mb-2 text-xs text-muted">{copy.draftedByModel}</p>}
+      {note && <p className="mb-2 text-xs text-muted">{note}</p>}
       <ConceptRow
         label={copy.roleMeasure}
         c={mapping.measure}

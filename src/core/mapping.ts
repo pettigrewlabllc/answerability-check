@@ -32,7 +32,7 @@ export interface Filter extends Concept {
 
 export interface Mapping {
   status: 'draft' | 'confirmed';
-  drafted_by: 'rules' | 'person';
+  drafted_by: 'rules' | 'person' | 'model';
   measure: Measure;
   entities: Concept[];
   filters: Filter[];

@@ -1,6 +1,7 @@
 // The verdict: deterministic rules over a confirmed mapping and the link evidence (spec §5.3, §13).
 import { CLASS_RANK, directedClass, measureLink, sideLabel, THRESHOLDS, type DirectedClass, type Link, type Thresholds } from './links.js';
 import { bindingColumn, bindingTable, requiredTables, type Filter, type Mapping } from './mapping.js';
+import { keyColumn, nearestColumns, type HintContext } from './hints.js';
 import { qi, ql, type QueryRunner } from './runner.js';
 
 export type Outcome = 'answerable' | 'answerable_unverified' | 'partly' | 'needs_entity_matching' | 'not_answerable';
@@ -33,6 +34,8 @@ export interface Reason {
   outcome: Outcome | 'info';
   link?: string;
   detail: string;
+  /** what would fix it, when the data says something specific */
+  fix?: string;
 }
 
 export interface Hop {
@@ -99,7 +102,8 @@ export function filterCondition(f: Filter): string | undefined {
   const col = bindingColumn(f.binding);
   if (f.status !== 'bound' || !f.applied || !f.op || f.value === undefined || f.value === '' || !col) return undefined;
   const text = `trim(CAST(${qi(col)} AS VARCHAR))`;
-  const date = `TRY_CAST(${text} AS DATE)`;
+  // ISO, 2021/1/1 and US 3/14/2023 all read as dates
+  const date = `COALESCE(TRY_CAST(${text} AS DATE), TRY_CAST(try_strptime(${text}, '%m/%d/%Y') AS DATE))`;
   const num = `TRY_CAST(${text} AS DOUBLE)`;
   if (f.op === '=') return `${text} = ${ql(f.value)}`;
   if (f.op === '!=') return `${text} <> ${ql(f.value)}`;
@@ -126,22 +130,31 @@ export async function computeVerdict(
   mode: 'data' | 'ddl' | 'both',
   db?: QueryRunner,
   t: Thresholds = THRESHOLDS,
+  ctx?: HintContext,
 ): Promise<Verdict> {
   const reasons: Reason[] = [];
   const add = (r: Reason) => reasons.push(r);
+  // For a concept nothing is bound to: the closest columns, or a plain "this needs a new source".
+  const near = (concept: string): string | undefined => {
+    if (!ctx) return undefined;
+    const n = nearestColumns(concept, ctx);
+    return n.length
+      ? `Closest columns here: ${n.join(', ')}. If one of them is what you mean, pick it in the reading.`
+      : `Nothing here comes close, so this needs a source that records ${concept}.`;
+  };
 
   // Concepts
   if (m.measure.status === 'absent') {
-    add({ code: 'MEASURE_ABSENT', outcome: 'not_answerable', detail: `Nothing in these tables holds "${m.measure.concept}", and it's the thing the question counts.` });
+    add({ code: 'MEASURE_ABSENT', outcome: 'not_answerable', detail: `Nothing in these tables holds "${m.measure.concept}", and it's the thing the question counts.`, fix: near(m.measure.concept) });
   } else if (m.measure.status === 'derivable') {
     add({ code: 'CONCEPT_DERIVABLE', outcome: 'partly', detail: `"${m.measure.concept}" isn't stored, but could be worked out${m.measure.from ? ` from ${m.measure.from}` : ''}.` });
   }
   for (const c of [...m.entities, ...m.filters]) {
-    if (c.status === 'absent') add({ code: 'CONCEPT_ABSENT', outcome: 'partly', detail: `Nothing in these tables holds "${c.concept}".` });
+    if (c.status === 'absent') add({ code: 'CONCEPT_ABSENT', outcome: 'partly', detail: `Nothing in these tables holds "${c.concept}".`, fix: near(c.concept) });
     if (c.status === 'derivable') add({ code: 'CONCEPT_DERIVABLE', outcome: 'partly', detail: `"${c.concept}" isn't stored, but could be worked out${c.from ? ` from ${c.from}` : ''}. You'd need that first.` });
   }
   for (const g of m.grain) {
-    if (g.status === 'absent') add({ code: 'GRAIN_UNAVAILABLE', outcome: 'partly', detail: `You asked for it by ${g.concept}, and nothing here is broken out by ${g.concept}.` });
+    if (g.status === 'absent') add({ code: 'GRAIN_UNAVAILABLE', outcome: 'partly', detail: `You asked for it by ${g.concept}, and nothing here is broken out by ${g.concept}.`, fix: near(g.concept) });
     if (g.status === 'derivable') add({ code: 'CONCEPT_DERIVABLE', outcome: 'partly', detail: `Nothing is broken out by ${g.concept} yet, but it could be worked out${g.from ? ` from ${g.from}` : ''}.` });
   }
 
@@ -156,7 +169,14 @@ export async function computeVerdict(
       if (target === root) continue;
       const p = best.get(target);
       if (!p) {
-        add({ code: 'NO_PATH', outcome: 'not_answerable', detail: `Nothing connects ${root} to ${target}. No shared key, and no attribute to match on.` });
+        const rk = ctx && keyColumn(root, ctx);
+        const tk = ctx && keyColumn(target, ctx);
+        const fix = rk
+          ? `To connect them, ${target} needs a column holding ${root}'s key (${root}.${rk})${tk ? `, or ${root} needs one holding ${target}.${tk}` : ''}.`
+          : tk
+            ? `To connect them, ${root} needs a column holding ${target}'s key (${target}.${tk}).`
+            : undefined;
+        add({ code: 'NO_PATH', outcome: 'not_answerable', detail: `Nothing connects ${root} to ${target}. No shared key, and no attribute to match on.`, fix });
         continue;
       }
       p.via.forEach((e, depth) => used.set(`${e.link.id}:${e.from}`, { e, depth }));
@@ -180,7 +200,9 @@ export async function computeVerdict(
         filtered = true;
         const drivingRows = ev.rows_a - ev.null_rows_a;
         const matchedN = ev.matched_rows_a_n;
-        if (CLASS_RANK[dc.cls] > CLASS_RANK['weak'] || dc.cls === 'none') {
+        // The filter breaks the link only if it makes things worse than they already were. A link
+        // that is weak or attribute-only with or without the filter gets its usual reason below.
+        if ((CLASS_RANK[dc.cls] > CLASS_RANK['weak'] || dc.cls === 'none') && CLASS_RANK[dc.cls] > CLASS_RANK[e.dc.cls]) {
           add({
             code: 'FILTER_BREAKS_LINK',
             outcome: 'not_answerable',
@@ -223,7 +245,7 @@ export async function computeVerdict(
           add({ code: 'WEAK_LINK', outcome: 'partly', link: e.link.id, detail: `${label}: only ${rate} find a match. The rest fall out of any answer. Examples: ${examples.slice(0, 4).join('; ')}.` });
           break;
         case 'many_to_many':
-          add({ code: 'MANY_TO_MANY', outcome: 'partly', link: e.link.id, detail: `${label}: neither side is a declared key, so rows can match many-to-many. Going through the table that owns this key is usually the fix.` });
+          add({ code: 'MANY_TO_MANY', outcome: 'partly', link: e.link.id, detail: `${label}: neither side is unique, so rows can match many-to-many. Going through the table that owns this key is usually the fix.` });
           break;
         case 'broken':
           add({ code: 'LINK_BROKEN', outcome: 'not_answerable', link: e.link.id, detail: `${label} looks like a key, but only ${rate} find a match. Examples that don't: ${examples.slice(0, 4).join('; ')}.` });

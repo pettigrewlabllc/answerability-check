@@ -2,8 +2,10 @@
 import { linksFor, verdictsFor } from '../core/analyse';
 import type { Link } from '../core/links';
 import { draftMapping, type Question } from '../core/mapping';
+import { draftWithModel } from '../core/model-draft';
+import { copy } from './copy';
 import { questionsFromYaml, type AnalysedQuestion } from '../core/report';
-import { loadFile, type LoadResult } from '../core/load';
+import { loadFile, loadWorkbook, type LoadResult } from '../core/load';
 import { fileKind, tableNameFromFile } from '../core/runner';
 import { buildWorkspace, type Workspace } from '../core/workspace';
 import { getEngine } from './engine';
@@ -11,6 +13,8 @@ import { getEngine } from './engine';
 export interface Loaded {
   /** what happened to each file: notes on how it was read, or why it was skipped */
   files: LoadResult[];
+  /** questions and readings from a questions.yml dropped in with the data */
+  saved?: Question[];
   ws: Workspace;
   links: Link[];
   tables: string[];
@@ -37,6 +41,15 @@ const SAMPLES: Record<SampleId, { dir: string; files: string[]; ddl?: boolean; l
 
 let loadedNames: string[] = [];
 
+// One load at a time: two at once (a double tap, or React running an effect twice in dev) would
+// drop each other's tables halfway through.
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 async function reset() {
   const db = await getEngine();
   for (const t of loadedNames) await db.run(`DROP TABLE IF EXISTS "${t.replace(/"/g, '""')}"`);
@@ -52,7 +65,11 @@ async function finish(tables: string[], ddl: string | undefined, label: string, 
   return { ws, links, tables, ddl, label, files };
 }
 
-export async function loadSample(id: SampleId, progress?: Progress): Promise<{ loaded: Loaded; questions: Question[] }> {
+export function loadSample(id: SampleId, progress?: Progress): Promise<{ loaded: Loaded; questions: Question[] }> {
+  return oneAtATime(() => loadSampleNow(id, progress));
+}
+
+async function loadSampleNow(id: SampleId, progress?: Progress): Promise<{ loaded: Loaded; questions: Question[] }> {
   await reset();
   const s = SAMPLES[id];
   const db = await getEngine();
@@ -71,13 +88,31 @@ export async function loadSample(id: SampleId, progress?: Progress): Promise<{ l
   return { loaded: await finish([...loadedNames], ddl, s.label, results), questions };
 }
 
-export async function loadUserInput(files: File[], ddl: string, progress?: Progress): Promise<Loaded> {
+export function loadUserInput(files: File[], ddl: string, progress?: Progress): Promise<Loaded> {
+  return oneAtATime(() => loadUserInputNow(files, ddl, progress));
+}
+
+async function loadUserInputNow(files: File[], ddl: string, progress?: Progress): Promise<Loaded> {
   await reset();
   const db = await getEngine();
   const results: LoadResult[] = [];
   const used = new Set<string>();
+  let saved: Question[] | undefined;
   for (const [i, f] of files.entries()) {
+    if (/\.ya?ml$/i.test(f.name)) {
+      saved = [...(saved ?? []), ...questionsFromYaml(await f.text())];
+      continue;
+    }
     progress?.(f.name, i + 1, files.length);
+    if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
+      const rs = await loadWorkbook(db, f.name, new Uint8Array(await f.arrayBuffer()), async (name, data) => {
+        await db.registerFile(name, data);
+        return name;
+      }, used);
+      results.push(...rs);
+      for (const r of rs) if (r.ok) loadedNames.push(r.table);
+      continue;
+    }
     const kind = fileKind(f.name);
     // two files with the same base name (orders.csv, orders.json) get distinct tables
     let t = tableNameFromFile(f.name);
@@ -109,14 +144,33 @@ export async function loadUserInput(files: File[], ddl: string, progress?: Progr
       loadedNames.push(t);
     }
   }
-  return finish([...loadedNames], ddl.trim() ? ddl : undefined, files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : 'definitions', results);
+  const data = files.filter((f) => !/\.ya?ml$/i.test(f.name));
+  const l = await finish([...loadedNames], ddl.trim() ? ddl : undefined, data.length ? `${data.length} file${data.length === 1 ? '' : 's'}` : 'definitions', results);
+  return saved ? { ...l, saved } : l;
 }
 
-export async function draftAll(loaded: Loaded, questions: Question[]): Promise<Question[]> {
+/** Draft readings for questions that have none: with Gemini when a key is given, else (or on failure) the rules. */
+export async function draftAll(loaded: Loaded, questions: Question[], geminiKey?: string, notes?: (id: string, note: string) => void): Promise<Question[]> {
   const db = await getEngine();
+  const data = loaded.tables.length ? db : undefined;
+  const complete = geminiKey ? (await import('../engine/gemini')).geminiComplete(geminiKey) : undefined;
   const out: Question[] = [];
   for (const q of questions) {
-    out.push(q.mapping ? q : { ...q, mapping: await draftMapping(q.text, loaded.ws.schema, loaded.ws.profiles, loaded.tables.length ? db : undefined) });
+    if (q.mapping) {
+      out.push(q);
+      continue;
+    }
+    if (complete) {
+      try {
+        const { mapping, dropped } = await draftWithModel(q.text, loaded.ws.schema, loaded.ws.profiles, complete, data);
+        if (dropped.length) notes?.(q.id, copy.modelDropped(dropped.join(', ')));
+        out.push({ ...q, mapping });
+        continue;
+      } catch (e) {
+        notes?.(q.id, copy.modelFailed(e instanceof Error ? e.message.split('\n')[0].slice(0, 120) : String(e)));
+      }
+    }
+    out.push({ ...q, mapping: await draftMapping(q.text, loaded.ws.schema, loaded.ws.profiles, data) });
   }
   return out;
 }

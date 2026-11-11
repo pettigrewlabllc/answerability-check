@@ -18,7 +18,7 @@ export async function verdictsFor(ws: Workspace, questions: Question[], links: L
       out.push({ ...q });
       continue;
     }
-    out.push({ ...q, verdict: await computeVerdict(q.mapping, links, ws.mode, ws.profiles.size ? db : undefined, t) });
+    out.push({ ...q, verdict: await computeVerdict(q.mapping, links, ws.mode, ws.profiles.size ? db : undefined, t, { schema: ws.schema, profiles: ws.profiles }) });
   }
   return out;
 }

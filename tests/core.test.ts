@@ -241,6 +241,51 @@ describe('samples end to end', () => {
     const back = questionsFromYaml(a.yaml);
     expect(back[1].mapping!.filters[0].value).toBe('Connecticut');
   });
+  it('a filter that changes nothing does not "break" an attribute-only link', async () => {
+    const r = await nodeRunner();
+    for (const f of devices) await r.run(loadSql(f.replace('.csv', ''), join(root, 'device-fleet', f), 'csv'));
+    const ws = await buildWorkspace(r, devices.map((f) => f.replace('.csv', '')));
+    const links = await linksFor(ws, r);
+    const q = {
+      id: 'q1',
+      text: 'How many active devices does each enterprise organization have?',
+      mapping: {
+        status: 'confirmed' as const,
+        drafted_by: 'person' as const,
+        measure: { concept: 'devices', status: 'bound' as const, binding: 'device_telemetry.device_guid', kind: 'count_distinct' as const },
+        entities: [],
+        filters: [
+          { concept: 'enterprise', status: 'bound' as const, binding: 'crm_organizations.segment', op: '=' as const, value: 'enterprise', applied: true },
+          { concept: 'active', status: 'bound' as const, binding: 'device_telemetry.last_seen_at', op: 'last_days' as const, value: '30', applied: true },
+        ],
+        grain: [{ concept: 'organization', status: 'bound' as const, binding: 'crm_organizations.org_name' }],
+      },
+    };
+    const [out] = await verdictsFor(ws, [q], links, r);
+    r.close();
+    expect(out.verdict!.outcome).toBe('needs_entity_matching');
+    expect(out.verdict!.reasons.map((x) => x.code)).not.toContain('FILTER_BREAKS_LINK');
+  });
+  it('a saved questions.yml, loaded again, gives the same file back', async () => {
+    for (const [dir, files] of [['us-counties', counties], ['device-fleet', devices]] as const) {
+      const first = await run(dir, [...files]);
+      const r = await nodeRunner();
+      for (const f of files) await r.run(loadSql(f.replace('.csv', ''), join(root, dir, f), 'csv'));
+      const ws = await buildWorkspace(r, files.map((f) => f.replace('.csv', '')));
+      const links = await linksFor(ws, r);
+      const again = toYaml(ws, await verdictsFor(ws, questionsFromYaml(first.yaml), links, r), links);
+      r.close();
+      expect(again).toBe(first.yaml);
+    }
+  });
+  it('keeps every question in the file, and reads numeric filter values as text', () => {
+    const qs = questionsFromYaml(
+      `questions:\n${Array.from({ length: 7 }, (_, i) => `  - id: q${i + 1}\n    text: Q${i + 1}\n`).join('')}` +
+        `  - id: q8\n    text: cash trips\n    mapping:\n      status: confirmed\n      measure: { concept: trips, status: bound, binding: t.id, kind: count }\n      filters:\n        - { concept: cash, status: bound, binding: t.payment_type, op: "=", value: 2, applied: true }\n`,
+    );
+    expect(qs).toHaveLength(8);
+    expect(qs[7].mapping!.filters[0].value).toBe('2');
+  });
 });
 
 describe('draftMapping', () => {
@@ -263,3 +308,15 @@ describe('draftMapping', () => {
 });
 
 void THRESHOLDS;
+
+describe('role-prefixed keys', () => {
+  it('splits acronyms and matches a role in front of a key name', async () => {
+    const { nameTokens, namesMatch } = await import('../src/core/links');
+    expect(nameTokens('PULocationID')).toEqual(['pu', 'location', 'id']);
+    expect(namesMatch('yellow_trips', 'PULocationID', 'taxi_zones', 'LocationID')).toBe(true);
+    expect(namesMatch('accounts', 'parent_account_id', 'accounts_dim', 'account_id')).toBe(true);
+    // codes and bare ids don't get the role rule
+    expect(namesMatch('invoice', 'billing_postal_code', 'customer', 'postal_code')).toBe(false);
+    expect(namesMatch('a', 'owner_id', 'b', 'id')).toBe(false);
+  });
+});

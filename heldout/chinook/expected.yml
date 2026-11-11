@@ -1,0 +1,7 @@
+# Written before the tool ran on these files.
+q1: answerable   # single table customer, 59 unique ids, country column present
+q2: answerable   # single table invoice, billing_country on the same row as total; invoice totals equal line sums (412/412)
+q3: answerable   # invoice_line.track_id -> track 2240/2240, track.genre_id -> genre 3503/3503; many-to-one chain; 'Rock' exists; quantity is always 1
+q4: partly       # invoice.total is per invoice but genre sits on track via invoice_line (2240 lines for 412 invoices); invoices with several genres are double-counted
+q5: answerable   # invoice.customer_id -> customer 412/412, customer.support_rep_id -> employee 59/59; many-to-one lookups
+q6: not_answerable   # no cost, royalty or expense data; only selling prices

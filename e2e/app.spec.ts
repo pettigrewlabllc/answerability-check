@@ -72,6 +72,20 @@ test('messy files: each one is read or skipped with a reason, none takes the res
   expect(errors).toEqual([]);
 });
 
+test('a spreadsheet and a saved questions.yml pick up where you left off', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(['sales_report.xlsx', 'sales_questions.yml'].map((f) => join(MESSY, f)));
+  await page.getByRole('button', { name: 'Read these' }).click();
+  await expect(page.getByText('header is row 4', { exact: false })).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(2);
+  await expect(page.getByRole('tab').first()).toContainText('Answerable');
+  await page.getByRole('tab').nth(1).click();
+  await expect(page.getByText('Nothing here comes close', { exact: false })).toBeVisible();
+  await shot(page, 'excel-saved');
+  expect(errors).toEqual([]);
+});
+
 test('your own question: draft, confirm, verdict', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');

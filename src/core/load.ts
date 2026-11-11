@@ -1,7 +1,7 @@
 // Loading one file into a table, the way real exports need it: ragged rows padded, a latin-1
 // fallback, unreadable rows skipped only as a last resort and always counted. A bad file is
 // reported and skipped; it never takes the other files down with it.
-import { fileKind, qi, ql, type FileKind, type QueryRunner } from './runner.js';
+import { fileKind, qi, ql, tableNameFromFile, type FileKind, type QueryRunner } from './runner.js';
 
 export interface LoadResult {
   file: string;
@@ -93,4 +93,41 @@ export async function loadFile(db: QueryRunner, table: string, path: string, kin
     res.error = firstLine(e);
     return res;
   }
+}
+
+/**
+ * Load every sheet of a workbook. `register` puts the sheet's CSV where DuckDB can read it and
+ * returns that path (a temp file for the CLI, a registered buffer in the browser).
+ */
+export async function loadWorkbook(
+  db: QueryRunner,
+  file: string,
+  bytes: Uint8Array,
+  register: (name: string, data: Uint8Array) => Promise<string>,
+  taken: Set<string> = new Set(),
+): Promise<LoadResult[]> {
+  const shown = file.replace(/^.*[\\/]/, '');
+  let sheets;
+  try {
+    // loaded on first use: the spreadsheet reader is large and most people bring CSVs
+    const { excelSheets } = await import('./excel.js');
+    sheets = excelSheets(bytes, shown);
+  } catch (e) {
+    return [{ file: shown, table: tableNameFromFile(shown), ok: false, warnings: [], error: `couldn't open it as a spreadsheet (${firstLine(e)})` }];
+  }
+  if (!sheets.length) return [{ file: shown, table: tableNameFromFile(shown), ok: false, warnings: [], error: 'every sheet is empty' }];
+  const out: LoadResult[] = [];
+  for (const s of sheets) {
+    let table = s.table;
+    for (let k = 2; taken.has(table); k++) table = `${s.table}_${k}`;
+    const data = new TextEncoder().encode(s.csv);
+    const size = data.byteLength;
+    const path = await register(`${table}.sheet.csv`, data);
+    const r = await loadFile(db, table, path, 'csv', size);
+    r.file = sheets.length > 1 ? `${shown} › ${s.sheet}` : shown;
+    if (s.skipped) r.warnings.unshift(`The first ${s.skipped === 1 ? 'row looked like a title' : `${s.skipped} rows looked like a title or notes`}, so the header is row ${s.skipped + 1}.`);
+    if (r.ok) taken.add(table);
+    out.push(r);
+  }
+  return out;
 }
