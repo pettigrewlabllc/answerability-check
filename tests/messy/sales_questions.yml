@@ -1,0 +1,22 @@
+# A saved questions.yml for sales_report.xlsx (e2e: drop both in together)
+questions:
+  - id: q1
+    text: Total order amount by region
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: amount, status: bound, binding: sales_report_orders.amount, kind: sum }
+      entities: []
+      filters: []
+      grain:
+        - { concept: region, status: bound, binding: sales_report_customer_list.region }
+  - id: q2
+    text: What is our profit margin by region?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: profit margin, status: absent, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: region, status: bound, binding: sales_report_customer_list.region }
