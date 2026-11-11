@@ -1,0 +1,7 @@
+# Written before the tool ran on these files.
+q1: answerable   # single table; pickup dates are 2024-01 apart from 18 stray rows, so the filter works as written
+q2: answerable   # PULocationID -> taxi_zones.LocationID 2964624/2964624 match (265 unique ids; types differ, bigint vs text, but values match); many-to-one lookup. Dropoff is a second key to the same table, pickup is the natural reading
+q3: answerable   # 'JFK Airport' exists (LocationID 132, 145240 pickups); lookup join matches 100%. Cash tips are not recorded, a data quirk not a join problem
+q4: partly       # hour of day is not a column, must be derived from tpep_pickup_datetime
+q5: partly       # 'cash' is not stored: payment_type is a numeric code (2 in the TLC dictionary) and the data has no lookup table for it
+q6: not_answerable   # no driver, medallion or vehicle id (VendorID is the meter vendor: 3 values)

@@ -1,0 +1,22 @@
+id: 13-ddl-declared-path
+question: How many orders does each region place?
+provenance: Synthetic Snowflake-style DDL with declared keys and no data.
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: orders
+    status: bound
+    binding: orders.order_id
+    kind: count_distinct
+  entities: []
+  filters: []
+  grain:
+    - concept: region
+      status: bound
+      binding: regions.region_name
+expected:
+  verdict: answerable_unverified
+  reasons:
+    - UNVERIFIED

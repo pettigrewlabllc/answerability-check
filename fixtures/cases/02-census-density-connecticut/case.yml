@@ -1,0 +1,32 @@
+id: 02-census-density-connecticut
+question: What is the population density of each Connecticut county?
+provenance: Same files as case 01, asked about Connecticut only.
+public_gap: true
+data_from: ../../../samples/us-counties
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: population
+    status: bound
+    binding: county_population_2023.POPESTIMATE2023
+    kind: sum
+  entities:
+    - concept: land area
+      status: bound
+      binding: county_gazetteer_2020.ALAND_SQMI
+  filters:
+    - concept: Connecticut
+      status: bound
+      binding: county_population_2023.STNAME
+      op: =
+      value: Connecticut
+      applied: true
+  grain:
+    - concept: county
+      status: bound
+      binding: county_population_2023.CTYNAME
+expected:
+  verdict: not_answerable
+  reasons:
+    - FILTER_BREAKS_LINK

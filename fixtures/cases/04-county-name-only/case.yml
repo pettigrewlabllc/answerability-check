@@ -1,0 +1,25 @@
+id: 04-county-name-only
+question: Does turnout track median income across counties?
+provenance: "Documented pitfall: county names repeat across states (Washington County exists in 30 states), so a file keyed by county name alone cannot be joined to one keyed by state and county without matching. Synthetic rows, real name repetition."
+public_gap: true
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: turnout
+    status: bound
+    binding: county_turnout.turnout_pct
+    kind: avg
+  entities:
+    - concept: median income
+      status: bound
+      binding: county_income.median_income
+  filters: []
+  grain:
+    - concept: county
+      status: bound
+      binding: county_turnout.county
+expected:
+  verdict: needs_entity_matching
+  reasons:
+    - ENTITY_MATCH

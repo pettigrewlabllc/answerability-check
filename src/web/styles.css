@@ -1,0 +1,34 @@
+@import 'tailwindcss';
+
+/*
+ * Look A, Terminal (Joel's pick, 2026-11-09): the pettigrewlab.com home tone.
+ * Dark ink, emerald, monospace headings.
+ */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-display: var(--font-mono);
+  --color-ink: #e6efe9;
+  --color-muted: #8ea398;
+  --color-line: #26332d;
+  --color-paper: #0b100e;
+  --color-card: #121a16;
+  --color-key: #34d399;
+  --color-declared: #60a5fa;
+  --color-weak: #f59e0b;
+  --color-broken: #f87171;
+  --color-entity: #c084fc;
+  --color-m2m: #fb923c;
+  --color-collision: #6b7d74;
+}
+
+:root {
+  color-scheme: dark;
+}
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+h1, h2 {
+  font-family: var(--font-display);
+}

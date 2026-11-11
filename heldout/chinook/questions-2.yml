@@ -1,0 +1,54 @@
+questions:
+  - id: q7
+    text: revenue by month 2022
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: revenue, status: bound, binding: invoice.total, kind: sum }
+      entities: []
+      filters:
+        - { concept: invoice_date, status: bound, binding: invoice.invoice_date, op: ">=", value: "2022/1/1", applied: true }
+        - { concept: invoice_date, status: bound, binding: invoice.invoice_date, op: "<", value: "2023/1/1", applied: true }
+      grain:
+        - { concept: month, status: derivable, from: invoice.invoice_date }
+  - id: q8
+    text: Which artist has the most albums?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: albums, status: bound, binding: album.album_id, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: artist, status: bound, binding: artist.name }
+  - id: q9
+    text: What's the average track length for each media type?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: track_length, status: bound, binding: track.milliseconds, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: media_type, status: bound, binding: media_type.name }
+  - id: q10
+    text: How many invoices did we send out between 2022 and 2023?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: invoices, status: bound, binding: invoice.invoice_id, kind: count_distinct }
+      entities: []
+      filters:
+        - { concept: invoice_date, status: bound, binding: invoice.invoice_date, op: ">=", value: "2022/1/1", applied: true }
+        - { concept: invoice_date, status: bound, binding: invoice.invoice_date, op: "<", value: "2024/1/1", applied: true }
+      grain: []
+  - id: q11
+    text: What's our most played track?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: plays, status: absent, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: track, status: bound, binding: track.name }

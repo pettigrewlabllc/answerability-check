@@ -1,0 +1,7 @@
+# Written before the tool ran on these files.
+q1: answerable   # single table film, film_id unique (1000 rows), rating has 5 values, no join
+q2: answerable   # payment.staff_id -> staff 51061/51061 match, staff.store_id -> store 1500/1500; many-to-one lookup, no fan-out
+q3: partly       # payment->rental->inventory->film all 100% match, but film_category has 2367 rows for 1000 films (films in several categories), so revenue is double-counted per category
+q4: answerable   # rental.inventory_id -> inventory 51805/51805, inventory.film_id -> film 4581/4581, 'PG-13' exists (223 films); many-to-one chain
+q5: not_answerable   # no cost, expense or margin column anywhere (replacement_cost is a one-off replacement price, not a cost of rentals)
+q6: partly       # joins match 100%, but 'late' is not stored: derive from return_date vs rental_date + film.rental_duration; 241 rentals have no return_date

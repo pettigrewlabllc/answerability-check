@@ -1,0 +1,22 @@
+id: 06-fec-candidate-committees
+question: How much cash on hand do candidates have, by committee type?
+provenance: "Documented structure: FEC's candidate-committee linkage file maps one candidate to many committees, so a candidate-level amount joined to committees is counted once per committee. Synthetic rows, real ID shapes."
+public_gap: true
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: cash on hand
+    status: bound
+    binding: candidates.cash_on_hand
+    kind: sum
+  entities: []
+  filters: []
+  grain:
+    - concept: committee type
+      status: bound
+      binding: committees.cmte_type
+expected:
+  verdict: partly
+  reasons:
+    - FANOUT

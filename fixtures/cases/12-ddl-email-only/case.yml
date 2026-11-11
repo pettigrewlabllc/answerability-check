@@ -1,0 +1,22 @@
+id: 12-ddl-email-only
+question: How many app sessions does each paying subscriber have?
+provenance: Synthetic DDL. Product analytics and billing share only an email column.
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: sessions
+    status: bound
+    binding: app_sessions.session_id
+    kind: count_distinct
+  entities: []
+  filters: []
+  grain:
+    - concept: subscriber
+      status: bound
+      binding: billing_subscribers.subscriber_id
+expected:
+  verdict: needs_entity_matching
+  reasons:
+    - ENTITY_MATCH

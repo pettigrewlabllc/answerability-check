@@ -1,0 +1,22 @@
+id: 05-country-name-vs-iso
+question: What are total exports by world region?
+provenance: 'Documented pitfall: ISO 3166 / UN M49 official names ("Viet Nam", "Korea, Republic of") differ from common names used by most trade and news datasets. Synthetic values, real names.'
+public_gap: true
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: exports
+    status: bound
+    binding: exports_by_country.exports_usd_bn
+    kind: sum
+  entities: []
+  filters: []
+  grain:
+    - concept: region
+      status: bound
+      binding: countries.region
+expected:
+  verdict: needs_entity_matching
+  reasons:
+    - ENTITY_MATCH

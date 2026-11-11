@@ -1,0 +1,11 @@
+# Expected verdicts, written before running anything on these files (2026-11-09).
+q1: answerable            # summary -> candidates on CAND_ID, one-to-one
+q2: answerable            # through the linkage table, or committees.CAND_ID
+q3: partly                # a candidate has several committees: receipts would be counted per committee (fan-out)
+q4: not_answerable        # these files hold candidate money, not committee receipts
+q5: answerable            # one table
+
+# First run (2026-11-09, before any fix): 4/5. q2 read not_answerable: committees -> candidates
+# counted the ~60% of committees with no CAND_ID (PACs) as failed matches. Empty keys mean
+# "not linked", not "broken". Fixed in general (match share over rows that have a key, empty
+# keys reported separately), not for this case.

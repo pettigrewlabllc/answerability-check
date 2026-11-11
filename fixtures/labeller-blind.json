@@ -1,0 +1,77 @@
+[
+ {
+  "case": "01-census-density-national",
+  "outcome": "answerable",
+  "why": "STATE+COUNTY from the population table equals the gazetteer GEOID, and both keys are unique. 3135 of 3144 population rows match. The 9 unmatched are Connecticut planning regions; the gazetteer's Puerto Rico rows are also unmatched. That's a small share of the national result."
+ },
+ {
+  "case": "02-census-density-connecticut",
+  "outcome": "not_answerable",
+  "why": "The Connecticut filter leaves 9 planning-region rows (09110-09190) in the population table. The gazetteer only has the 8 old counties (09001-09015). None of the 9 rows match, so density can't be computed."
+ },
+ {
+  "case": "03-fips-leading-zeros",
+  "outcome": "partly",
+  "why": "county_health.fips is a BIGINT with the leading zeros stripped. Only 105 of 150 keys match county_area.geoid exactly. All 150 match once padded to 5 digits, so the join works only after cleanup."
+ },
+ {
+  "case": "04-county-name-only",
+  "outcome": "needs_entity_matching",
+  "why": "county_income has only a county name and no state or shared ID. There are just 10 distinct names across its 110 rows, each repeated about 11 times. The turnout table can only be linked by name, which is ambiguous."
+ },
+ {
+  "case": "05-country-name-vs-iso",
+  "outcome": "needs_entity_matching",
+  "why": "exports_by_country has no iso3, so it can only be linked to countries.region by country name. Only 20 of 30 names match exactly. The other 10 differ (Ivory Coast, Vietnam, South Korea, Russia and others)."
+ },
+ {
+  "case": "06-fec-candidate-committees",
+  "outcome": "partly",
+  "why": "The cand_id join works: all 166 committees match, with 60 unique candidates. But each candidate has 1 to 4 committees (the 60 candidates have 166 committee rows). Summing candidate cash on hand by committee type counts the same cash several times and overstates every type."
+ },
+ {
+  "case": "07-same-name-different-ids",
+  "outcome": "not_answerable",
+  "why": "helpdesk_tickets.account_id values (such as 550041) never appear in crm_accounts.account_id (2001-2150). 0 of 400 tickets match, and the tickets table has no name or other attribute to link on."
+ },
+ {
+  "case": "08-single-table",
+  "outcome": "answerable",
+  "why": "The question needs only orders. All 300 order_id values are unique, with statuses new 103, returned 101 and shipped 96."
+ },
+ {
+  "case": "09-weak-key",
+  "outcome": "partly",
+  "why": "The customer_id join is valid and customers is unique, but only 436 of 600 orders (73%) match a customer. About 164 orders and roughly $73k of the $277k total are silently dropped from the segment totals."
+ },
+ {
+  "case": "10-broken-key",
+  "outcome": "not_answerable",
+  "why": "Only 144 of 500 sales rows (29%) have a product_id that exists in products. The other 71% have ids like 7027 and 7245 that aren't in products (ids 3001-3100). That's too few matches to use."
+ },
+ {
+  "case": "11-state-number-at-county-grain",
+  "outcome": "partly",
+  "why": "Unemployment is held only per state (20 rows in state_unemployment). The county table links to it by state_fips, so each county would just inherit its state's rate. County-level unemployment isn't available."
+ },
+ {
+  "case": "12-ddl-email-only",
+  "outcome": "needs_entity_matching",
+  "why": "app_sessions has only user_email and billing_subscribers has only billing_email. There is no shared ID or foreign key, so the tables could only be linked by matching emails."
+ },
+ {
+  "case": "13-ddl-declared-path",
+  "outcome": "answerable_unverified",
+  "why": "orders.store_id references stores, and stores.region_id references regions, so the chain to region_name is declared by primary and foreign keys. There is no data to confirm the keys actually match."
+ },
+ {
+  "case": "14-measure-absent",
+  "outcome": "not_answerable",
+  "why": "products holds only product_id and list_price. There is no cost, COGS or margin column, so gross margin can't be measured."
+ },
+ {
+  "case": "15-derivable-region",
+  "outcome": "partly",
+  "why": "stores has 80 unique store_id values, so the store count is available. Sales region isn't held. There is no ZIP-to-region table, so region would have to come from an outside mapping."
+ }
+]

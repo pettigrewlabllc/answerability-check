@@ -1,0 +1,22 @@
+id: 08-single-table
+question: How many orders were placed in each status?
+provenance: "Synthetic. Control case: no joins."
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: orders
+    status: bound
+    binding: orders.order_id
+    kind: count_distinct
+  entities: []
+  filters: []
+  grain:
+    - concept: status
+      status: bound
+      binding: orders.status
+expected:
+  verdict: answerable
+  reasons:
+    - PATH_OK

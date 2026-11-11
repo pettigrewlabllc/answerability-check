@@ -1,0 +1,26 @@
+id: 01-census-density-national
+question: What is the population density of each US county?
+provenance: "Real Census files. Connecticut replaced its 8 counties with 9 planning regions as county-equivalents in 2022 (Census Bureau, 2022: Connecticut planning regions became county-equivalents), so 2023 estimates and the 2020 Gazetteer disagree on Connecticut only."
+public_gap: true
+data_from: ../../../samples/us-counties
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: population
+    status: bound
+    binding: county_population_2023.POPESTIMATE2023
+    kind: sum
+  entities:
+    - concept: land area
+      status: bound
+      binding: county_gazetteer_2020.ALAND_SQMI
+  filters: []
+  grain:
+    - concept: county
+      status: bound
+      binding: county_population_2023.CTYNAME
+expected:
+  verdict: answerable
+  reasons:
+    - DROPS_ROWS

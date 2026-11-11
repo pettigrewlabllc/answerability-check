@@ -1,0 +1,57 @@
+# Real FEC 2023-2024 bulk files (public domain): candidate master, committee master,
+# candidate-committee linkage, all-candidates summary. Addresses dropped.
+# Held-out set: questions, readings and expected verdicts (expected.yml) were written
+# before the engine or the draft ran on these files.
+questions:
+  - id: q1
+    text: How much have each party's House candidates raised this cycle?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: receipts, status: bound, binding: candidate_summary.TTL_RECEIPTS, kind: sum }
+      entities: []
+      filters:
+        - { concept: House, status: bound, binding: candidates.CAND_OFFICE, op: "=", value: H, applied: true }
+      grain:
+        - { concept: party, status: bound, binding: candidates.CAND_PTY_AFFILIATION }
+  - id: q2
+    text: How many committees does each candidate have?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: committees, status: bound, binding: committees.CMTE_ID, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: candidate, status: bound, binding: candidates.CAND_NAME }
+  - id: q3
+    text: What were total candidate receipts by committee type?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: receipts, status: bound, binding: candidate_summary.TTL_RECEIPTS, kind: sum }
+      entities: []
+      filters: []
+      grain:
+        - { concept: committee type, status: bound, binding: committees.CMTE_TP }
+  - id: q4
+    text: How much did each corporate PAC raise?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: committee receipts, status: absent, kind: sum }
+      entities: []
+      filters:
+        - { concept: corporate, status: bound, binding: committees.ORG_TP, op: "=", value: C, applied: true }
+      grain:
+        - { concept: PAC, status: bound, binding: committees.CMTE_NM }
+  - id: q5
+    text: How many candidates filed in each state?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: candidates, status: bound, binding: candidates.CAND_ID, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: state, status: bound, binding: candidates.CAND_OFFICE_ST }

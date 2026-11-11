@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-cli
+*.log
+.DS_Store
+out*.yml
+test-results
+playwright-report
+
+heldout/data/

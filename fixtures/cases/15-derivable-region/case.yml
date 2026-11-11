@@ -1,0 +1,22 @@
+id: 15-derivable-region
+question: How many stores are there in each sales region?
+provenance: Synthetic. Stores have ZIP codes; sales regions would need a ZIP-to-region table.
+public_gap: false
+mapping:
+  status: confirmed
+  drafted_by: person
+  measure:
+    concept: stores
+    status: bound
+    binding: stores.store_id
+    kind: count_distinct
+  entities: []
+  filters: []
+  grain:
+    - concept: sales region
+      status: derivable
+      from: ZIP code, with a ZIP-to-region table
+expected:
+  verdict: partly
+  reasons:
+    - CONCEPT_DERIVABLE

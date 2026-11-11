@@ -1,0 +1,55 @@
+questions:
+  - id: q7
+    text: which film gets rented the most?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: rentals, status: bound, binding: rental.rental_id, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: film, status: bound, binding: film.title }
+  - id: q8
+    text: Which actor has been in the most films?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: films, status: bound, binding: film_actor.film_id, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: actor, status: bound, binding: actor.actor_id }
+  - id: q9
+    text: rentals by month 2023
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: rentals, status: bound, binding: rental.rental_id, kind: count_distinct }
+      entities: []
+      filters:
+        - { concept: rental_date, status: bound, binding: rental.rental_date, op: ">=", value: "2023-01-01", applied: true }
+        - { concept: rental_date, status: bound, binding: rental.rental_date, op: "<", value: "2024-01-01", applied: true }
+      grain:
+        - { concept: month, status: derivable, from: rental.rental_date }
+  - id: q10
+    text: Can you give me the total each staff member took in payments between March and June 2024?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: payments, status: bound, binding: payment.amount, kind: sum }
+      entities: []
+      filters:
+        - { concept: payment_date, status: bound, binding: payment.payment_date, op: ">=", value: "2024-03-01", applied: true }
+        - { concept: payment_date, status: bound, binding: payment.payment_date, op: "<", value: "2024-07-01", applied: true }
+      grain:
+        - { concept: staff_member, status: bound, binding: staff.staff_id }
+  - id: q11
+    text: average customer age by city
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: age, status: absent, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: city, status: bound, binding: city.city }

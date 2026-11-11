@@ -1,0 +1,6 @@
+# Written before the tool ran on these files.
+q7: partly       # month is not a column: derived from invoice_date, stored as text 'YYYY/M/D' without zero padding (all 412 parse); 83 invoices in 2022
+q8: answerable   # album.artist_id -> artist 347/347, counting albums (child) by artist (parent); no fan-out (top Iron Maiden, 21)
+q9: answerable   # track.media_type_id -> media_type 3503/3503; many-to-one lookup
+q10: answerable  # single table invoice; 166 invoices in 2022-2023; dates are text but share a 4-digit year prefix so the range works
+q11: not_answerable   # no play counts or listening history; invoice_line is purchases, not plays

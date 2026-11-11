@@ -1,0 +1,61 @@
+questions:
+  - id: q1
+    text: How many customers do we have in each country?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: customers, status: bound, binding: customer.customer_id, kind: count_distinct }
+      entities: []
+      filters: []
+      grain:
+        - { concept: country, status: bound, binding: customer.country }
+  - id: q2
+    text: What are our total sales by billing country?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: sales, status: bound, binding: invoice.total, kind: sum }
+      entities: []
+      filters: []
+      grain:
+        - { concept: country, status: bound, binding: invoice.billing_country }
+  - id: q3
+    text: How much did we make from rock tracks?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: revenue, status: bound, binding: invoice_line.unit_price, kind: sum }
+      entities: []
+      filters:
+        - { concept: genre, status: bound, binding: genre.name, op: "=", value: Rock, applied: true }
+      grain: []
+  - id: q4
+    text: What's our total invoice amount for each genre?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: invoice_amount, status: bound, binding: invoice.total, kind: sum }
+      entities: []
+      filters: []
+      grain:
+        - { concept: genre, status: bound, binding: genre.name }
+  - id: q5
+    text: Which sales rep brings in the most revenue?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: revenue, status: bound, binding: invoice.total, kind: sum }
+      entities: []
+      filters: []
+      grain:
+        - { concept: sales_rep, status: bound, binding: employee.employee_id }
+  - id: q6
+    text: What's the profit margin on each album?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: profit_margin, status: absent, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: album, status: bound, binding: album.album_id }

@@ -1,0 +1,52 @@
+questions:
+  - id: q7
+    text: Which movie has the most ratings?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: ratings, status: bound, binding: ratings.rating, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: movie, status: bound, binding: movies.title }
+  - id: q8
+    text: average rating for each tag
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: rating, status: bound, binding: ratings.rating, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: tag, status: bound, binding: tags.tag }
+  - id: q9
+    text: How many ratings came in during 2018?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: ratings, status: bound, binding: ratings.rating, kind: count }
+      entities: []
+      filters:
+        - { concept: rated_at, status: bound, binding: ratings.timestamp, op: ">=", value: 1514764800, applied: true }
+        - { concept: rated_at, status: bound, binding: ratings.timestamp, op: "<", value: 1546300800, applied: true }
+      grain: []
+  - id: q10
+    text: Who's been tagging the most? I want to see how many tags each user added.
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: tags, status: bound, binding: tags.tag, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: user, status: bound, binding: tags.userId }
+  - id: q11
+    text: average rating by user age group
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: rating, status: bound, binding: ratings.rating, kind: avg }
+      entities: []
+      filters: []
+      grain:
+        - { concept: age_group, status: absent }

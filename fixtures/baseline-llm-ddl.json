@@ -1,0 +1,17 @@
+[
+{"case":"01-census-density-national","outcome":"answerable_unverified","why":"Population and gazetteer tables should connect through a derived county FIPS (STATE+COUNTY = GEOID), but no declared key exists and I can't check that the codes line up."},
+{"case":"02-census-density-connecticut","outcome":"answerable_unverified","why":"Same derived FIPS join as case 01 with a Connecticut filter on STNAME, and I can't check that the 2020 gazetteer counties match the 2023 population rows."},
+{"case":"03-fips-leading-zeros","outcome":"partly","why":"county_health.fips is BIGINT and county_area.geoid is VARCHAR, so the codes only match after padding the leading zeros."},
+{"case":"04-county-name-only","outcome":"needs_entity_matching","why":"county_income has only a county name with no state or shared ID, so the tables can only be linked by matching names."},
+{"case":"05-country-name-vs-iso","outcome":"needs_entity_matching","why":"exports_by_country has only country_name and countries has iso3 plus a name, so linking them means matching on names."},
+{"case":"06-fec-candidate-committees","outcome":"partly","why":"The join on cand_id works, but a candidate can have several committees, so cash_on_hand would be counted more than once in a sum by committee type."},
+{"case":"07-same-name-different-ids","outcome":"partly","why":"helpdesk_tickets.account_id is VARCHAR and crm_accounts.account_id is BIGINT, so the IDs may only match after casting or cleanup."},
+{"case":"08-single-table","outcome":"answerable","why":"Order counts by status come from one table that holds both columns."},
+{"case":"09-weak-key","outcome":"answerable_unverified","why":"orders.customer_id appears to point at customers.customer_id with matching types, but there is no declared constraint and I can't check how well it holds."},
+{"case":"10-broken-key","outcome":"answerable_unverified","why":"sales.product_id appears to point at products.product_id, but there is no declared constraint and I can't check whether the keys hold."},
+{"case":"11-state-number-at-county-grain","outcome":"partly","why":"Unemployment is held only per state, so it can be attached to counties through state_fips but can't be broken down by county."},
+{"case":"12-ddl-email-only","outcome":"needs_entity_matching","why":"Sessions carry user_email and subscribers carry billing_email, with no shared ID, so linking them means matching on email."},
+{"case":"13-ddl-declared-path","outcome":"answerable","why":"Declared foreign keys connect orders to stores to regions, so orders can be counted by region_name."},
+{"case":"14-measure-absent","outcome":"not_answerable","why":"products holds only list_price and no cost or margin figure exists anywhere."},
+{"case":"15-derivable-region","outcome":"not_answerable","why":"Sales region would come from ZIP through a ZIP-to-region table, and no such table exists, so stores can't be grouped by region."}
+]

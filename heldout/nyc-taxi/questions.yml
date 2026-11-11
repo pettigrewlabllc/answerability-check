@@ -1,0 +1,62 @@
+questions:
+  - id: q1
+    text: How much did we collect in fares in January 2024?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: fares, status: bound, binding: yellow_trips.fare_amount, kind: sum }
+      entities: []
+      filters:
+        - { concept: pickup_time, status: bound, binding: yellow_trips.tpep_pickup_datetime, op: ">=", value: "2024-01-01", applied: true }
+        - { concept: pickup_time, status: bound, binding: yellow_trips.tpep_pickup_datetime, op: "<", value: "2024-02-01", applied: true }
+      grain: []
+  - id: q2
+    text: How many trips start in each borough?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: trips, status: bound, binding: yellow_trips.VendorID, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: pickup_borough, status: bound, binding: taxi_zones.Borough }
+  - id: q3
+    text: What's the average tip on trips from JFK?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: tip, status: bound, binding: yellow_trips.tip_amount, kind: avg }
+      entities: []
+      filters:
+        - { concept: pickup_zone, status: bound, binding: taxi_zones.Zone, op: "=", value: JFK Airport, applied: true }
+      grain: []
+  - id: q4
+    text: How many trips do we get at each hour of the day?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: trips, status: bound, binding: yellow_trips.VendorID, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: hour_of_day, status: derivable, from: yellow_trips.tpep_pickup_datetime }
+  - id: q5
+    text: How many trips were paid in cash?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: trips, status: bound, binding: yellow_trips.VendorID, kind: count }
+      entities: []
+      filters:
+        - { concept: cash, status: derivable, from: yellow_trips.payment_type, op: "=", value: 2, applied: true }
+      grain: []
+  - id: q6
+    text: How many trips did each driver do?
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: trips, status: bound, binding: yellow_trips.VendorID, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: driver, status: absent }
