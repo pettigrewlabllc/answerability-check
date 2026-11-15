@@ -41,7 +41,7 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 44 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
+npm test             # 50 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
 npm run test:e2e     # 16 browser tests on the production build, desktop and phone, with an accessibility check
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
@@ -62,6 +62,14 @@ node dist-cli/cli/index.js --connect "$DATABASE_URL" --tables orders,customers -
 ```
 
 Tables are copied in full, never sampled: a sample of a parent table makes every child key look broken. Anything over 20 million rows is skipped with a note (`--max-rows` to change it). Postgres partitions and views are left out because they repeat rows. Pass the URL from an environment variable so the password stays out of your shell history; it's never printed.
+
+Have dbt semantic models? Pass them in and every join they declare gets checked against the data. Is the "primary" side really one row per key, and do the foreign keys find it? Their entities also become declared keys for the verdicts. In the web app, drop the YAML in with the data.
+
+```bash
+node dist-cli/cli/index.js --data exports/ --semantic models/semantic_models.yml --questions questions.yml
+```
+
+A finding reads like this one, from the test data: *Declared many-to-one, but the one side (customers.customer_id, a primary key) has 3 duplicate keys in 23 rows. Any join through it can count rows twice.* Natural keys are allowed to repeat (one row per validity window). Entities defined with a SQL expression instead of a column are skipped, and the tool says so.
 
 Questions without a confirmed reading get a drafted one and no verdict. Edit it, set `status: confirmed`, run again. `--draft-with-model` drafts with Gemini instead (needs `GEMINI_API_KEY`).
 

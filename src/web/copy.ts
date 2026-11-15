@@ -15,7 +15,7 @@ export const copy = {
   maker: 'Made by Joel Pettigrew at Pettigrew Lab.',
 
   loadHeading: '1. Load your tables',
-  loadHelp: 'Start from a sample, drop CSV, Excel, Parquet or JSON files, or paste CREATE TABLE statements (Postgres, Snowflake or BigQuery). Definitions alone are enough for a first answer. Data adds match rates. Drop a saved questions.yml in with them to pick up where you left off.',
+  loadHelp: 'Start from a sample, drop CSV, Excel, Parquet or JSON files, or paste CREATE TABLE statements (Postgres, Snowflake or BigQuery). Definitions alone are enough for a first answer. Data adds match rates. Drop a saved questions.yml in with them to pick up where you left off, or a dbt semantic models file to check the joins it declares.',
   dropFiles: 'Drop files here, or click to pick them',
   pasteDdl: 'Or paste CREATE TABLE statements',
   readDdl: 'Read these',
@@ -33,6 +33,10 @@ export const copy = {
   working: 'Checking how the tables connect…',
   fileSkipped: (name: string, why: string) => `${name} was skipped: ${why}.`,
   savedTooMany: (n: number, max: number) => `That file has ${n} questions. The first ${max} are here, since the app checks ${max} at a time. The command line runs them all.`,
+  declaredHeading: 'Joins your semantic models declare, checked against the data',
+  declaredStatus: { holds: 'Holds', duplicates: 'Duplicate keys', leaks: 'Leaks rows', missing_column: 'Column missing', not_checked: 'Not checked' } as Record<string, string>,
+  declaredRefused: (a: string, b: string, entity: string) =>
+    `${a} and ${b} both point at ${entity}. A semantic layer won\u2019t join them to each other, and for good reason: rows would multiply.`,
   nothingLoaded: 'None of those files could be read, so there\u2019s nothing to check yet.',
   rows: (n: number) => `${n.toLocaleString()} rows`,
   cols: (n: number) => `${n} columns`,

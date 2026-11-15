@@ -3,6 +3,7 @@ import { linksFor, verdictsFor } from '../core/analyse';
 import type { Link } from '../core/links';
 import { draftMapping, type Question } from '../core/mapping';
 import { draftWithModel } from '../core/model-draft';
+import { checkRelationships, isSemanticYaml, readSemanticModels, semanticAsDdl, type RelationshipCheck, type SemanticRead } from '../core/semantic';
 import { copy } from './copy';
 import { questionsFromYaml, type AnalysedQuestion } from '../core/report';
 import { loadFile, loadWorkbook, type LoadResult } from '../core/load';
@@ -15,6 +16,9 @@ export interface Loaded {
   files: LoadResult[];
   /** questions and readings from a questions.yml dropped in with the data */
   saved?: Question[];
+  /** joins declared in dbt semantic models, each checked against the data */
+  declared?: RelationshipCheck[];
+  semantic?: SemanticRead;
   ws: Workspace;
   links: Link[];
   tables: string[];
@@ -98,9 +102,15 @@ async function loadUserInputNow(files: File[], ddl: string, progress?: Progress)
   const results: LoadResult[] = [];
   const used = new Set<string>();
   let saved: Question[] | undefined;
+  const semantic: SemanticRead = { models: [], relationships: [], refused: [], problems: [] };
   for (const [i, f] of files.entries()) {
     if (/\.ya?ml$/i.test(f.name)) {
-      saved = [...(saved ?? []), ...questionsFromYaml(await f.text())];
+      const text = await f.text();
+      // A dbt semantic model file declares joins; anything else is a saved questions.yml.
+      if (isSemanticYaml(text)) {
+        const r = readSemanticModels(text);
+        for (const k of ['models', 'relationships', 'refused', 'problems'] as const) (semantic[k] as unknown[]).push(...r[k]);
+      } else saved = [...(saved ?? []), ...questionsFromYaml(text)];
       continue;
     }
     progress?.(f.name, i + 1, files.length);
@@ -145,8 +155,10 @@ async function loadUserInputNow(files: File[], ddl: string, progress?: Progress)
     }
   }
   const data = files.filter((f) => !/\.ya?ml$/i.test(f.name));
-  const l = await finish([...loadedNames], ddl.trim() ? ddl : undefined, data.length ? `${data.length} file${data.length === 1 ? '' : 's'}` : 'definitions', results);
-  return saved ? { ...l, saved } : l;
+  const allDdl = [ddl.trim(), semantic.models.length ? semanticAsDdl(semantic) : ''].filter(Boolean).join('\n\n');
+  const l = await finish([...loadedNames], allDdl || undefined, data.length ? `${data.length} file${data.length === 1 ? '' : 's'}` : 'definitions', results);
+  const declared = semantic.relationships.length ? await checkRelationships(loadedNames.length ? db : undefined, semantic, [...loadedNames]) : undefined;
+  return { ...l, ...(saved ? { saved } : {}), ...(semantic.models.length ? { semantic, declared } : {}) };
 }
 
 /** Draft readings for questions that have none: with Gemini when a key is given, else (or on failure) the rules. */

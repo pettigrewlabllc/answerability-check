@@ -86,6 +86,18 @@ test('a spreadsheet and a saved questions.yml pick up where you left off', async
   expect(errors).toEqual([]);
 });
 
+test('a dbt semantic models file gets its declared joins checked against the data', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(['sales_report.xlsx', 'sales_semantic.yml'].map((f) => join(MESSY, f)));
+  await page.getByRole('button', { name: 'Read these' }).click();
+  await expect(page.getByText('Joins your semantic models declare', { exact: false })).toBeVisible();
+  await expect(page.getByText('Holds.', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText('Duplicate keys.', { exact: false })).toBeVisible();
+  await shot(page, 'semantic');
+  expect(errors).toEqual([]);
+});
+
 test('your own question: draft, confirm, verdict', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');

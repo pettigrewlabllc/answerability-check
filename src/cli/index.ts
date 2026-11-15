@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { linksFor, verdictsFor } from '../core/analyse.js';
 import { draftMapping } from '../core/mapping.js';
 import { draftWithModel } from '../core/model-draft.js';
+import { checkRelationships, readSemanticModels, semanticAsDdl, type RelationshipCheck, type SemanticRead } from '../core/semantic.js';
 import { questionsFromYaml, toYaml } from '../core/report.js';
 import { isExcel } from '../core/excel.js';
 import { loadFile, loadWorkbook } from '../core/load.js';
@@ -33,6 +34,8 @@ Options:
   --tables <a,b,c>    only these tables
   --max-rows <n>      skip a table bigger than this rather than copying it (default 20,000,000)
   --views             read views too (off by default)
+  --semantic <file>   dbt semantic models YAML (semantic_models:). Their entities become declared
+                      keys, and each declared join is checked against the data (repeatable)
   --questions <file>  questions.yml with questions and, ideally, confirmed readings
   --out <file>        where to write the result (default: print to stdout)
   --draft-with-model  draft readings with Gemini instead of the rules (needs GEMINI_API_KEY;
@@ -55,6 +58,7 @@ async function main() {
       tables: { type: 'string' },
       'max-rows': { type: 'string' },
       views: { type: 'boolean' },
+      semantic: { type: 'string', multiple: true },
       model: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -110,7 +114,13 @@ async function main() {
     tables.push(...r.tables);
     connectedDdl = r.ddl;
   }
-  const ddlText = [connectedDdl, values.ddl ? readFileSync(resolve(values.ddl), 'utf8') : ''].filter(Boolean).join('\n\n');
+  const semantic: SemanticRead = { models: [], relationships: [], refused: [], problems: [] };
+  for (const f of values.semantic ?? []) {
+    const r = readSemanticModels(readFileSync(resolve(f), 'utf8'));
+    for (const k of ['models', 'relationships', 'refused', 'problems'] as const) (semantic[k] as unknown[]).push(...r[k]);
+  }
+  for (const p of semantic.problems) console.error(`semantic models: ${p}`);
+  const ddlText = [connectedDdl, values.ddl ? readFileSync(resolve(values.ddl), 'utf8') : '', semantic.models.length ? semanticAsDdl(semantic) : ''].filter(Boolean).join('\n\n');
   const ddl = ddlText || undefined;
   const ws = await buildWorkspace(tables.length ? db : undefined, tables, ddl);
   for (const p of ws.problems) console.error(`ddl statement ${p.statement}: ${p.message}`);
@@ -134,8 +144,14 @@ async function main() {
     q.mapping = await draftMapping(q.text, ws.schema, ws.profiles, tables.length ? db : undefined);
   }
   const links = await linksFor(ws, db);
+  let declared: RelationshipCheck[] | undefined;
+  if (semantic.relationships.length) {
+    declared = await checkRelationships(tables.length ? db : undefined, semantic, tables);
+    for (const d of declared) console.error(`${d.status === 'holds' ? 'ok  ' : d.status === 'not_checked' ? '--  ' : 'FAIL'} ${d.detail}`);
+    for (const r of semantic.refused) console.error(`note ${r.a} and ${r.b} share ${r.entity}, but ${r.why} isn't a join a semantic layer will make.`);
+  }
   const analysed = await verdictsFor(ws, questions, links, db);
-  const yaml = toYaml(ws, analysed, links);
+  const yaml = toYaml(ws, analysed, links, undefined, declared);
   if (values.out) {
     writeFileSync(resolve(values.out), yaml);
     for (const q of analysed) console.error(`${q.id}: ${q.verdict?.outcome ?? 'no verdict (reading not confirmed)'}  ${q.text}`);

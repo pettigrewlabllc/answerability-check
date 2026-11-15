@@ -3,6 +3,7 @@
 import { parse, stringify } from 'yaml';
 import { THRESHOLDS, sideLabel, type Link, type Thresholds } from './links.js';
 import type { Mapping, Question } from './mapping.js';
+import type { RelationshipCheck } from './semantic.js';
 import type { Verdict } from './verdict.js';
 import type { Workspace } from './workspace.js';
 
@@ -84,7 +85,7 @@ function linkOut(l: Link) {
   };
 }
 
-export function toYaml(ws: Workspace, questions: AnalysedQuestion[], links: Link[], t: Thresholds = THRESHOLDS): string {
+export function toYaml(ws: Workspace, questions: AnalysedQuestion[], links: Link[], t: Thresholds = THRESHOLDS, declared?: RelationshipCheck[]): string {
   const doc = {
     tool: 'answerability-check',
     version: TOOL_VERSION,
@@ -112,6 +113,20 @@ export function toYaml(ws: Workspace, questions: AnalysedQuestion[], links: Link
         : { verdict: null }),
     })),
     links: links.map(linkOut),
+    ...(declared?.length
+      ? {
+          declared_relationships: declared.map((d) => ({
+            entity: d.entity,
+            one: `${d.one.table}.${d.one.column} (${d.one.type})`,
+            many: `${d.many.table}.${d.many.column} (${d.many.type})`,
+            declared: d.declared,
+            status: d.status,
+            ...(d.duplicateKeys !== undefined ? { duplicate_keys: d.duplicateKeys } : {}),
+            ...(d.matched !== undefined ? { matched_rows: Math.round(d.matched * 10000) / 10000 } : {}),
+            detail: d.detail,
+          })),
+        }
+      : {}),
   };
   return stringify(doc, { lineWidth: 0, sortMapEntries: false });
 }
