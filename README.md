@@ -41,7 +41,7 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 44 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
+npm test             # 64 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
 npm run test:e2e     # 16 browser tests on the production build, desktop and phone, with an accessibility check
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
@@ -95,6 +95,12 @@ The LLM baseline does about as well as the tool wherever definitions are enough.
 - **Definitions alone can never say "answerable."** They can rule a question out, or show it needs entity matching. A yes needs data.
 
 Thresholds are in `src/core/links.ts` and written into every `questions.yml`.
+
+## Why not just a semantic layer?
+
+A semantic layer like dbt's MetricFlow is the right home for a metric once everyone agrees on it. It's also strict about joins: it won't go from a primary key out to a foreign key, or between two foreign keys, because both can count a row more than once. But it decides that from the key types it's told. Say `customer_id` is the primary key of `profiles` and it believes you. This tool checks. It looks at the data and asks whether that "one" side really is unique, and how many rows on each side actually find a match. If the definitions are right, the two agree; [`tests/join-rules.test.ts`](tests/join-rules.test.ts) runs MetricFlow's allowed and refused joins side by side, from the data and from declared keys alone. Where they part ways is when the definitions are wrong: a key declared unique that has duplicates, or one that only matches half its rows. My read is to use this before you write the semantic model, and the semantic model after.
+
+A path that crosses three or more links gets a note. It doesn't change the verdict, but every extra hop is one more place to lose or double rows.
 
 ## Limits, measured
 

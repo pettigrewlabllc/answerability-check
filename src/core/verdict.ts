@@ -27,7 +27,8 @@ export type ReasonCode =
   | 'PATH_OK'
   | 'DROPS_ROWS'
   | 'NATURAL_KEY'
-  | 'NULL_KEYS';
+  | 'NULL_KEYS'
+  | 'LONG_PATH';
 
 export interface Reason {
   code: ReasonCode;
@@ -273,6 +274,14 @@ export async function computeVerdict(
   for (const r of reasons) {
     if (r.outcome === 'info') continue;
     if (SEVERITY.indexOf(r.outcome) < SEVERITY.indexOf(outcome)) outcome = r.outcome;
+  }
+  // A caution, not a verdict change: each extra hop is another place to lose or double rows.
+  if (path.length >= 3) {
+    reasons.push({
+      code: 'LONG_PATH',
+      outcome: 'info',
+      detail: `This crosses ${path.length} links to get there. Each one is another place for rows to drop out or get counted twice, so it's worth opening the evidence on every hop.`,
+    });
   }
   // DDL alone can never verify a "yes" (V2).
   if (mode === 'ddl' && outcome === 'answerable') {
