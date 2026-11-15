@@ -188,7 +188,8 @@ export function parseDdl(sql: string): DdlResult {
     if (!head) {
       if (/^\s*CREATE\s+.*\bTABLE\b/i.test(stmt)) {
         problems.push({ statement: n, message: `couldn't read the table name in "${stmt.slice(0, 60)}"` });
-      } else if (!/^\s*(SET|USE|COMMENT|ALTER|CREATE\s+(SCHEMA|DATABASE|INDEX|UNIQUE\s+INDEX|VIEW|SEQUENCE|TYPE|EXTENSION))/i.test(stmt)) {
+      // Setup and teardown around the definitions (DROP TABLE IF EXISTS, BEGIN/COMMIT, GRANT) aren't problems.
+      } else if (!/^\s*(SET|USE|COMMENT|ALTER|DROP|BEGIN|COMMIT|START\s+TRANSACTION|GRANT|REVOKE|ANALYZE|VACUUM|SELECT\s+pg_catalog|CREATE\s+(SCHEMA|DATABASE|INDEX|UNIQUE\s+INDEX|VIEW|SEQUENCE|TYPE|EXTENSION|OR\s+REPLACE\s+VIEW|FUNCTION|TRIGGER))/i.test(stmt)) {
         problems.push({ statement: n, message: `skipped: not a CREATE TABLE ("${stmt.slice(0, 40)}")` });
       }
       return;

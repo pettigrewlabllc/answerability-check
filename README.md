@@ -41,7 +41,7 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 44 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
+npm test             # 47 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
 npm run test:e2e     # 16 browser tests on the production build, desktop and phone, with an accessibility check
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
@@ -79,8 +79,9 @@ Three checks, numbers in [`fixtures/ACCURACY.md`](fixtures/ACCURACY.md), [`fixtu
 | **v1.2:** verdicts on 44 held-out questions about 4 public databases (Pagila, Chinook, MovieLens, NYC taxi; 66 runs, since Pagila and Chinook run with and without their schema), labels written blind before each run | batch 1: 28/30 first run · batch 2: 28/30 first run · now 64/66 |
 | **v1.2:** the drafted reading on 20 questions it had never seen | 6/20 |
 | **v1.2:** Pagila read straight from Postgres instead of CSV | 11/11 |
+| EHRSQL: 40 questions about a 17-table hospital schema, definitions only, 20 of them impossible because something isn't in the schema (labels written blind before the run) | 40/40 first run, 39/40 after fixing what it exposed |
 
-The held-out sets and their history are in [`heldout/README.md`](heldout/README.md). The two verdict misses left are the same disagreement, and it's a product call: when the breakdown is the whole point and isn't in the data ("trips per driver"), the rule says *partly* and the labeller says *not answerable*.
+The held-out sets and their history are in [`heldout/README.md`](heldout/README.md). EHRSQL's first run scored 40/40, but 136 of its links were false (every table's own `ROW_ID` paired with every other's), and one answer was right for that wrong reason. The details are in [`fixtures/ehrsql/README.md`](fixtures/ehrsql/README.md). The two verdict misses left are the same disagreement, and it's a product call: when the breakdown is the whole point and isn't in the data ("trips per driver"), the rule says *partly* and the labeller says *not answerable*.
 
 Three honest notes. The first fixture run scored 14/15; the miss led to a general fix, but it was found on that fixture. The held-out FEC run caught something the synthetic data never had: most committees have no candidate at all, and counting those empty keys as failed matches made a fine question look unanswerable. Empty keys now get their own note instead. And the drafted reading is a starting point, not an answer: it gets 2 of 5 held-out questions fully right, which is why nothing gets a verdict until you confirm the reading.
 

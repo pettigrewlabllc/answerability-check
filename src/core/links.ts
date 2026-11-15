@@ -129,7 +129,9 @@ function normName(name: string): string {
   return nameTokens(name).join('_');
 }
 
-const GENERIC = new Set(['id', 'key', 'code', 'number', 'name', 'uuid', 'guid']);
+// Names every table can have for its own rows. Two tables sharing one isn't a link unless it's declared:
+// MIMIC gives every table a ROW_ID primary key, and pairing them made 136 false links.
+const GENERIC = new Set(['id', 'key', 'code', 'number', 'name', 'uuid', 'guid', 'row_id', 'rowid', 'row_num', 'row_number', 'pk', 'serial', 'record_id', 'sequence', 'seq']);
 
 /** Do two column names refer to the same thing? Handles account_id vs accounts.id. */
 export function namesMatch(ta: string, ca: string, tb: string, cb: string): boolean {
@@ -256,7 +258,10 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
           if (!declared && categorical(pa) && categorical(pb)) continue;
           // With definitions only, two email (or phone) columns are an attribute match even if named differently.
           const sameAttr = !pa && !pb && !!attrKind(ca.name) && attrKind(ca.name) === attrKind(cb.name);
-          const nameMatch = sameAttr || (namesMatch(A.name, ca.name, B.name, cb.name) && keyLike(ca, pa) && keyLike(cb, pb));
+          // A column declared as pointing at one table isn't also a key into another table that happens to
+          // share its name: DIAGNOSES_ICD.ICD9_CODE references D_ICD_DIAGNOSES, not D_ICD_PROCEDURES.
+          const elsewhere = (c: Column, other: Table) => !!c.references && c.references.table.toLowerCase() !== other.name.toLowerCase();
+          const nameMatch = sameAttr || (namesMatch(A.name, ca.name, B.name, cb.name) && keyLike(ca, pa) && keyLike(cb, pb) && !elsewhere(ca, B) && !elsewhere(cb, A));
           const sharedFormat = !!pa && !!pb && pa.format === pb.format && ['email', 'uuid', 'digits_fixed', 'iso2', 'iso3', 'phone'].includes(pa.format) &&
             (pa.format !== 'digits_fixed' || pa.maxLen === pb.maxLen);
           const sideA = { table: A.name, columns: [ca.name] };

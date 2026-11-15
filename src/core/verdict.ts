@@ -77,7 +77,9 @@ type Cost = [number, number, string];
 const less = (x: Cost, y: Cost) => x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]);
 
 /** Cheapest path from root to every table: fewest entity-match hops, then cost, then names (deterministic). */
-function shortestPaths(root: string, es: Edge[]): Map<string, { cost: Cost; via: Edge[] }> {
+// `want`: tables the question needs anyway. On an otherwise equal path, going through one of them
+// beats a detour through a table the question never mentions.
+function shortestPaths(root: string, es: Edge[], want: Set<string> = new Set()): Map<string, { cost: Cost; via: Edge[] }> {
   const best = new Map<string, { cost: Cost; via: Edge[] }>([[root, { cost: [0, 0, root], via: [] }]]);
   const done = new Set<string>();
   for (;;) {
@@ -87,7 +89,7 @@ function shortestPaths(root: string, es: Edge[]): Map<string, { cost: Cost; via:
     done.add(cur);
     const here = best.get(cur)!;
     for (const e of es.filter((x) => x.from === cur).sort((a, b) => a.link.id.localeCompare(b.link.id))) {
-      const c: Cost = [here.cost[0] + (e.dc.cls === 'entity_match' ? 1 : 0), here.cost[1] + COST[e.dc.cls]!, `${here.cost[2]}>${e.to}`];
+      const c: Cost = [here.cost[0] + (e.dc.cls === 'entity_match' ? 1 : 0), here.cost[1] + COST[e.dc.cls]! + (want.has(e.to) ? 0 : 0.001), `${here.cost[2]}>${e.to}`];
       const prev = best.get(e.to);
       if (!prev || less(c, prev.cost) < 0) best.set(e.to, { cost: c, via: [...here.via, e] });
     }
@@ -163,7 +165,7 @@ export async function computeVerdict(
   const root = bindingTable(m.measure.status === 'bound' ? m.measure.binding : undefined) ?? required[0];
   const path: Hop[] = [];
   if (root) {
-    const best = shortestPaths(root, edges(links));
+    const best = shortestPaths(root, edges(links), new Set(required));
     const used = new Map<string, { e: Edge; depth: number }>();
     for (const target of required) {
       if (target === root) continue;

@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { linksFor, verdictsFor } from '../src/core/analyse';
+import { draftMapping } from '../src/core/mapping';
 import { questionsFromYaml } from '../src/core/report';
 import { buildWorkspace } from '../src/core/workspace';
 
@@ -36,6 +37,25 @@ for (const q of out) {
   }
   rows.push(`| ${q.id} | ${g} | ${q.text} | ${want} | ${got}${got === want ? '' : ' ✗'} | ${(q.verdict?.reasons ?? []).map((r) => r.code).join(', ')} |`);
 }
+// The drafted reading, from the question text and the definitions alone. For the impossible
+// questions the real test is whether the draft notices the thing isn't held.
+const key = (c?: { status: string; binding?: string }) => (c ? (c.status === 'bound' ? `bound:${c.binding}` : c.status) : '-');
+let draftRight = 0;
+let absentSeen = 0;
+let absentTotal = 0;
+const draftMisses: string[] = [];
+for (const q of questions) {
+  const d = await draftMapping(q.text, ws.schema, ws.profiles, undefined);
+  const c = q.mapping!;
+  const measureOk = key(d.measure) === key(c.measure);
+  if (c.measure.status === 'absent') {
+    absentTotal++;
+    if (d.measure.status === 'absent') absentSeen++;
+  }
+  if (measureOk) draftRight++;
+  else draftMisses.push(`- **${q.id}** "${q.text}": drafted ${key(d.measure)}, confirmed ${key(c.measure)}`);
+}
+
 const lines = [
   '# EHRSQL held-out set: results',
   '',
@@ -45,11 +65,17 @@ const lines = [
   '',
   `**Verdicts matching the blind labels: ${right}/${out.length}** (impossible ${byGroup.impossible.right}/${byGroup.impossible.total}, possible ${byGroup.possible.right}/${byGroup.possible.total}).`,
   '',
+  `**Drafted reading, measure right with no edits: ${draftRight}/${questions.length}.** Where the measure isn't in the schema, the draft said so ${absentSeen} of ${absentTotal} times.`,
+  '',
   '| Q | Group | Question | Expected | Tool | Reasons |',
   '|---|---|---|---|---|---|',
   ...rows,
   '',
+  '## Drafted measure misses',
+  '',
+  ...draftMisses,
+  '',
 ];
 writeFileSync(join(DIR, 'RESULTS.md'), lines.join('\n'));
-console.log(lines.slice(4, 7).join('\n'));
+console.log(lines.slice(4, 9).join('\n'));
 for (const r of rows.filter((r) => r.includes('✗'))) console.log(r);
