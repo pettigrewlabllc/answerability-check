@@ -1,0 +1,9 @@
+# The real foreign keys of the held-out sets that ship without a schema file (Pagila and Chinook
+# use their own schema.sql). Used only to score whether a verdict's path is a real one.
+movielens:
+  - ratings.movieId = movies.movieId
+  - tags.movieId = movies.movieId
+  - links.movieId = movies.movieId
+nyc-taxi:
+  - yellow_trips.PULocationID = taxi_zones.LocationID
+  - yellow_trips.DOLocationID = taxi_zones.LocationID

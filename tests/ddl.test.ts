@@ -120,3 +120,26 @@ describe('links from definitions alone (found on the EHRSQL schema)', () => {
     expect(has('DIAG', 'D_PROC')).toBe(false);
   });
 });
+
+describe('pg_dump files (adversarial review, 2026-12-13)', () => {
+  it('reads tables past function bodies, and folds partitions into their parent with their keys', () => {
+    const r = parseDdl(`
+      CREATE FUNCTION public.f() RETURNS int LANGUAGE plpgsql AS $_$ BEGIN IF 1 < 2 THEN RETURN 1; END IF; END $_$;
+      CREATE DOMAIN public.year AS integer;
+      SELECT pg_catalog.set_config('search_path', '', false);
+      CREATE TABLE public.staff (staff_id integer NOT NULL);
+      CREATE TABLE public.payment (payment_id integer, staff_id integer NOT NULL) PARTITION BY RANGE (payment_id);
+      CREATE TABLE public.payment_p1 (payment_id integer, staff_id integer NOT NULL);
+      ALTER TABLE ONLY public.payment ATTACH PARTITION public.payment_p1 FOR VALUES FROM (1) TO (100);
+      ALTER TABLE ONLY public.staff ADD CONSTRAINT staff_pkey PRIMARY KEY (staff_id);
+      ALTER TABLE ONLY public.payment_p1 ADD CONSTRAINT p1_staff_fkey FOREIGN KEY (staff_id) REFERENCES public.staff(staff_id);
+    `);
+    expect(r.problems).toEqual([]);
+    expect(r.tables.map((t) => t.name).sort()).toEqual(['payment', 'staff']);
+    expect(r.tables.find((t) => t.name === 'payment')!.columns.find((c) => c.name === 'staff_id')!.references).toEqual({ table: 'staff', column: 'staff_id' });
+  });
+  it('still reads BigQuery ARRAY<STRING> types', () => {
+    const r = parseDdl('CREATE TABLE `p.d.t` (id INT64, tags ARRAY<STRING>, s STRUCT<a INT64, b STRING>); CREATE TABLE u (id INT64);');
+    expect(r.tables.map((t) => t.name)).toEqual(['t', 'u']);
+  });
+});
