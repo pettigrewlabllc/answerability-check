@@ -61,7 +61,7 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 51 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
+npm test             # 53 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
 npm run test:e2e     # 16 browser tests on the production build, desktop and phone, with an accessibility check
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
@@ -99,8 +99,9 @@ The honest summary first: the engine's edge is evidence you can check and rerun,
 | A "model" that never opens a table and only reads which parts of the reading were marked missing | batch 1: 31/36 · batch 2: 28/30 |
 | The drafted reading, right with no edits, including the inputs it needs: tuning set / FEC held out / 20 unseen | 16/25 / 3/5 / 6/20 |
 | Pagila read straight from Postgres instead of CSV | 11/11 |
+| EHRSQL: 40 questions about a 17-table hospital schema, definitions only, 20 of them impossible because something isn't in the schema (labels written blind before the run) | 40/40 first run · 39/40 now |
 
-Read those rows together. Most held-out verdicts follow from the reading itself, so the flags-only row comes close. The engine earns its place on the questions where the data decides: fan-out, sibling joins, two routes between the same tables, keys that leak. The path row exists because a right answer for the wrong reason isn't right. An adversarial review on 2026-12-13 found one (taxi trips counted by drop-off zone for a pickup question). The fixes are in [`heldout/README.md`](heldout/README.md).
+Read those rows together. Most held-out verdicts follow from the reading itself, so the flags-only row comes close. The engine earns its place on the questions where the data decides: fan-out, sibling joins, two routes between the same tables, keys that leak. The path row exists because a right answer for the wrong reason isn't right. An adversarial review on 2026-12-13 found one (taxi trips counted by drop-off zone for a pickup question). The fixes are in [`heldout/README.md`](heldout/README.md). EHRSQL's first run scored 40/40 too, but 136 of its links were false (every table's own `ROW_ID` paired with every other's), and one answer was right for that wrong reason; details in [`fixtures/ehrsql/README.md`](fixtures/ehrsql/README.md).
 
 The two verdict misses left are the same disagreement, and it's a product call: when the breakdown is the whole point and isn't in the data ("trips per driver"), the rule says *partly* and the labeller says *not answerable*.
 

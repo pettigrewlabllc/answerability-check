@@ -91,6 +91,36 @@ describe('keys declared after the table (pg_dump style)', () => {
   });
 });
 
+describe('links from definitions alone (found on the EHRSQL schema)', () => {
+  it("doesn't link two tables because each has its own ROW_ID, and doesn't report DROP TABLE as a problem", async () => {
+    const { buildWorkspace } = await import('../src/core/workspace');
+    const { linksFor } = await import('../src/core/analyse');
+    const ws = await buildWorkspace(
+      undefined,
+      [],
+      `DROP TABLE IF EXISTS A; CREATE TABLE A (ROW_ID INT PRIMARY KEY, X TEXT);
+       DROP TABLE IF EXISTS B; CREATE TABLE B (ROW_ID INT PRIMARY KEY, Y TEXT);`,
+    );
+    expect(ws.problems).toEqual([]);
+    expect(await linksFor(ws)).toEqual([]);
+  });
+  it('a column declared as pointing at one table is not also a key into another table with the same column name', async () => {
+    const { buildWorkspace } = await import('../src/core/workspace');
+    const { linksFor } = await import('../src/core/analyse');
+    const ws = await buildWorkspace(
+      undefined,
+      [],
+      `CREATE TABLE D_DIAG (ICD9_CODE TEXT UNIQUE, TITLE TEXT);
+       CREATE TABLE D_PROC (ICD9_CODE TEXT UNIQUE, TITLE TEXT);
+       CREATE TABLE DIAG (HADM_ID INT, ICD9_CODE TEXT, FOREIGN KEY (ICD9_CODE) REFERENCES D_DIAG(ICD9_CODE));`,
+    );
+    const pairs = (await linksFor(ws)).map((l) => new Set([l.a.table, l.b.table]));
+    const has = (x: string, y: string) => pairs.some((p) => p.has(x) && p.has(y));
+    expect(has('DIAG', 'D_DIAG')).toBe(true);
+    expect(has('DIAG', 'D_PROC')).toBe(false);
+  });
+});
+
 describe('pg_dump files (adversarial review, 2026-12-13)', () => {
   it('reads tables past function bodies, and folds partitions into their parent with their keys', () => {
     const r = parseDdl(`
