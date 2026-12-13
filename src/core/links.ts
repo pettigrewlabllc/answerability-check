@@ -148,6 +148,24 @@ export function namesMatch(ta: string, ca: string, tb: string, cb: string): bool
   return prefixed(a, b, tA) || prefixed(b, a, tB) || role(a, b) || role(b, a);
 }
 
+/** Do two names share a word that means something (not id/key/no), or does one name the other's table? */
+const WEAK_TOKENS = new Set(['id', 'key', 'code', 'no', 'num', 'number', 'nbr', 'nr', 'pk', 'fk', 'ref']);
+function namesRelated(ta: string, ca: string, tb: string, cb: string): boolean {
+  // at least one side has to look like an id: rental_duration and rental_id share a word, not a meaning
+  if (![ca, cb].some((c) => nameTokens(c).some((t) => WEAK_TOKENS.has(t)))) return false;
+  const a = nameTokens(ca).filter((t) => !WEAK_TOKENS.has(t));
+  const b = nameTokens(cb).filter((t) => !WEAK_TOKENS.has(t));
+  const idish = (c: string) => nameTokens(c).some((t) => WEAK_TOKENS.has(t));
+  if (idish(ca) && idish(cb) && a.some((t) => b.includes(t))) return true;
+  // customer.address_id -> address.address_id: one column names the other table, and the other is that table's own id
+  const tA = nameTokens(ta);
+  const tB = nameTokens(tb);
+  const ownId = (toks: string[], table: string[]) => toks.every((t) => WEAK_TOKENS.has(t) || table.includes(t));
+  return (idish(cb) && b.some((t) => tA.includes(t)) && ownId(nameTokens(ca), tA)) || (idish(ca) && a.some((t) => tB.includes(t)) && ownId(nameTokens(cb), tB));
+}
+/** Whole numbers with no leading zeros: counts, years, flags and auto-increment ids. Zero-padded codes (FIPS 01) aren't. */
+const plainInt = (p: ColumnProfile) => (p.format === 'digits' || p.format === 'digits_fixed') && p.inferredType === 'int';
+
 // ---------- attribute vs key ----------
 
 const ATTRIBUTE_NAME = /(e?mail|phone|mobile|name|address|street|city|zip|postcode|postal|first|last|surname|dob|birth)/i;
@@ -258,7 +276,9 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
           const sameAttr = !pa && !pb && !!attrKind(ca.name) && attrKind(ca.name) === attrKind(cb.name);
           const nameMatch = sameAttr || (namesMatch(A.name, ca.name, B.name, cb.name) && keyLike(ca, pa) && keyLike(cb, pb));
           const sharedFormat = !!pa && !!pb && pa.format === pb.format && ['email', 'uuid', 'digits_fixed', 'iso2', 'iso3', 'phone'].includes(pa.format) &&
-            (pa.format !== 'digits_fixed' || pa.maxLen === pb.maxLen);
+            (pa.format !== 'digits_fixed' || pa.maxLen === pb.maxLen) &&
+            // small whole numbers of the same width (flags, store 1-2, years) share a format by accident
+            !(plainInt(pa) && plainInt(pb) && !namesRelated(A.name, ca.name, B.name, cb.name));
           const sideA = { table: A.name, columns: [ca.name] };
           const sideB = { table: B.name, columns: [cb.name] };
           if (declared || nameMatch || sharedFormat) {
@@ -270,7 +290,10 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
             // Two non-unique number columns (0-999 each) overlap by coincidence and link nothing.
             (pa.uniq >= THRESHOLDS.unique || pb.uniq >= THRESHOLDS.unique || pa.format === 'free_text') &&
             // An auto-increment id (0..n) contains every small number; overlap with one proves nothing.
-            !pa.rowNumber && !pb.rowNumber
+            !pa.rowNumber && !pb.rowNumber &&
+            // Two plain integer columns (1, 2, 3...) overlap by coincidence all the time: film.length and
+            // rental.rental_id both hold 100. Only compare them when their names say they're related.
+            !(plainInt(pa) && plainInt(pb) && !namesRelated(A.name, ca.name, B.name, cb.name))
           ) {
             // Free text is probed only against free text: two name columns that share values are an entity-match candidate.
             // Probes are batched into one query below; wide tables made per-pair probes take a minute.

@@ -320,3 +320,18 @@ describe('role-prefixed keys', () => {
     expect(namesMatch('a', 'owner_id', 'b', 'id')).toBe(false);
   });
 });
+
+describe('coincidental integers (adversarial review, 2026-12-13)', () => {
+  it('two plain number columns that happen to overlap are not a key; a real id pair still is', async () => {
+    const r = await nodeRunner();
+    await r.run(`CREATE TABLE film AS SELECT CAST(i AS VARCHAR) AS film_id, CAST(40 + i % 150 AS VARCHAR) AS length, CAST(3 + i % 5 AS VARCHAR) AS rental_duration FROM range(1, 501) t(i)`);
+    await r.run(`CREATE TABLE rental AS SELECT CAST(i AS VARCHAR) AS rental_id, CAST(1 + i % 500 AS VARCHAR) AS film_id, CAST(i % 2 AS VARCHAR) AS active FROM range(1, 2001) t(i)`);
+    await r.run(`CREATE TABLE language AS SELECT CAST(i AS VARCHAR) AS language_id, 'L' || i AS name FROM range(1, 7) t(i)`);
+    const ws = await buildWorkspace(r, ['film', 'rental', 'language']);
+    const links = await linksFor(ws, r);
+    r.close();
+    const pairs = links.map((l) => `${l.a.table}.${l.a.columns[0]}=${l.b.table}.${l.b.columns[0]}`);
+    expect(pairs).toContain('film.film_id=rental.film_id');
+    expect(pairs.filter((p) => /length|rental_duration|active|language_id/.test(p))).toEqual([]);
+  });
+});
