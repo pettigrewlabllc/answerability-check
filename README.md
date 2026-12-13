@@ -1,12 +1,32 @@
 # Answerability Check
 
-Ask the question first. Find out whether your data can answer it before anyone writes a query.
+**Find out whether your data can actually answer the question before anyone builds the dashboard.**
 
-You type a business question, like *how many active devices do we have across enterprise and consumer customers?* You give it files or table definitions. It tells you whether those tables can answer it, and if not, exactly where the chain breaks, with the match rate on every link and the rows that fall out. Everything lands in a `questions.yml` you can hand to whoever owns the system.
+You type the question. You give it your tables, or just their definitions. It tells you whether those tables can answer it, and if they can't, exactly where it breaks: which join, how many rows fall out, and which ones.
 
-Most KPI arguments aren't about SQL. Two teams both ran correct queries, and the systems underneath never shared a reliable key. My read is that you should find that out on day one, not in week six.
+![Same two Census files. Nationally 99.7% of counties join. For Connecticut, 0 of 9 do.](docs/screens/verdict-connecticut-card.png)
 
-## What it does
+*Same two Census files. Nationally, 99.7% of counties join. Ask about Connecticut and 0 of 9 do, because Connecticut replaced its counties with planning regions in 2022. A normal query runs without an error and quietly gives you nothing for the one state you asked about.*
+
+## The problems
+
+**You find out too late.** Someone asks for a number, a team spends weeks building it, and only then does anyone notice the tables were never going to answer it.
+
+**Bad joins look fine.** The query runs and the totals look reasonable. Meanwhile some rows fell out, or got counted twice, and nothing on the chart tells you.
+
+**Nobody can say where it broke.** When two numbers don't match, the meeting turns into opinions about whose system is wrong.
+
+## What it does about them
+
+**Checks before you build.** Ask in plain words and get a verdict up front: answerable, partly, needs records matched, or not with these tables.
+
+**Shows exactly where it leaks.** Every join gets its match rate and the actual rows that don't match. Double counting gets flagged. Keys your schema says are unique get checked against the data, because a definition is a claim, not a check.
+
+**Hands over evidence, not an argument.** One file with the question, how it was read, the verdict, what would fix it, and SQL anyone can rerun. The team that owns the system gets a specific fix to make.
+
+It's for whoever has been asked to commit to a metric and wants to know it's real first: a data lead before planning, an analyst inheriting someone else's tables, a student merging two public files the night before it's due. Files are read in your browser. Nothing leaves your machine.
+
+## How it works
 
 1. **Load** CSV, Excel, Parquet or JSON files, paste `CREATE TABLE` statements (Postgres, ANSI, Snowflake and BigQuery types), or both. Files are read in your browser. Nothing leaves your machine. The CLI can also read straight from Postgres, MySQL, SQLite or a DuckDB file.
 2. **Ask** up to five questions in plain words.
