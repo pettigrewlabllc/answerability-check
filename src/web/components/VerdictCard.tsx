@@ -23,7 +23,7 @@ export function VerdictCard({ verdict, onLink }: { verdict: Verdict; onLink: (id
         <ul className="mt-2 space-y-1.5 text-sm">
           {[...issues, ...notes].map((r, i) => (
             <li key={i} className="flex gap-2">
-              <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: r.outcome === 'info' ? 'var(--color-line)' : TONE[r.outcome] }} />
+              <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: r.code === 'SEGMENT_DROPS' ? 'var(--color-weak)' : r.outcome === 'info' ? 'var(--color-line)' : TONE[r.outcome] }} />
               <span className="min-w-0 break-words">
                 {r.detail}
                 {r.link && (

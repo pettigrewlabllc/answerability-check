@@ -106,3 +106,13 @@ When the draft isn't sure about a part of the reading, the app now asks up to th
 Read batch 2's 19/20 as optimistic. The design started from its 14 misses, as asked, and the fixes after the first measurement came from its last five (Pagila): the counted thing named by a verb ("gets rented"), a bare count with no "how many", date columns ranked by the tables the question names, the draft's stray "June" filter surviving a date answer, and "not in these tables" for an average nothing matches. On the two sets never looked at, it gains one reading each, and on the samples the right option was there for only 8 of 17 questions. So: a big help where the draft goes wrong in the ways batch 2 did, and a small one elsewhere so far.
 
 (The scorer here compares dates as dates, so `2022/1/1` = `2022-01-01`. That's why batch 1's draft-as-is number is 17/24 here and 15/24 in RESULTS.md.)
+## After the adversarial review (2026-12-13)
+
+A fresh reviewer, working from the PRD and the code rather than from these notes, found that a right verdict could ride on a wrong path, and that the scorer only checked the verdict word. What changed, and what each did to these sets:
+
+- **Plain integers that overlap by chance no longer count as keys.** Pagila had 81 "key" links, and 60 were coincidences (`address.address_id = rental.rental_id`). Now it has 25, all real. Cost: Chinook's `support_rep_id → employee_id` was only ever found by overlap, so with data alone it now reads as an attribute match (batch 1 chinook q5). With the schema it's right.
+- **Two routes between the same tables are named.** "Trips start in each borough" had silently used the drop-off zone. Now it uses pickup, because the reading says pickup, and a reading that doesn't say reads *partly* with both routes listed.
+- **Pagila's schema was never read.** The `pg_dump` parser stopped at the first function body, so every "data + schema" run on Pagila used data alone. It now reads 16 tables and 36 foreign keys, with the monthly partitions folded into `payment`.
+- **The scorer now checks the path.** Each hop must be a real foreign key: Pagila's and Chinook's own schemas, and `keys.yml` for MovieLens and taxi. RESULTS.md also shows a flags-only model that never opens a table, so you can see how much the engine adds over the readings.
+
+Now: batch 1 34/36 (34 with a real path; flags-only 31), batch 2 29/30 (28 with a real path; flags-only 28).

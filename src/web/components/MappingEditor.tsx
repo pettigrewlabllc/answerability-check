@@ -72,7 +72,8 @@ function ConceptRow<T extends Concept>({ label, c, schema, onChange, onRemove, e
 export function MappingEditor({ mapping, schema, onChange, onConfirm, note }: { mapping: Mapping; schema: Schema; onChange: (m: Mapping) => void; onConfirm: () => void; note?: string }) {
   const confirmed = mapping.status === 'confirmed';
   const problem = mappingProblem(mapping, schema);
-  const set = (patch: Partial<Mapping>) => onChange({ ...mapping, ...patch, status: 'draft', drafted_by: 'person' });
+  // once the person edits the reading, the draft's note about unused words no longer describes it
+  const set = (patch: Partial<Mapping>) => onChange({ ...mapping, ...patch, status: 'draft', drafted_by: 'person', unused_words: undefined });
   const setRow = (role: Role, i: number, c: Concept) => set({ [role]: mapping[role].map((x, j) => (j === i ? c : x)) } as Partial<Mapping>);
   const removeRow = (role: Role, i: number) => set({ [role]: mapping[role].filter((_, j) => j !== i) } as Partial<Mapping>);
   const addRow = (role: Role) => set({ [role]: [...mapping[role], { concept: '', status: 'bound' }] } as Partial<Mapping>);
@@ -184,6 +185,7 @@ export function MappingEditor({ mapping, schema, onChange, onConfirm, note }: { 
           </button>
         ))}
         <span className="flex-1" />
+        {mapping.unused_words?.length ? <span className="basis-full text-xs text-weak">{copy.unusedWords(mapping.unused_words)}</span> : null}
         {problem && <span className="text-xs text-broken">{problem}</span>}
         <button
           type="button"

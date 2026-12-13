@@ -151,7 +151,7 @@ export function App() {
 
   const download = () => {
     if (!loaded) return;
-    const blob = new Blob([toYaml(loaded.ws, questions, loaded.links)], { type: 'text/yaml' });
+    const blob = new Blob([toYaml(loaded.ws, questions, loaded.links, undefined, loaded.declared)], { type: 'text/yaml' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'questions.yml';
@@ -297,6 +297,28 @@ export function App() {
                   {loaded.ws.problems.map((p, i) => (
                     <li key={i}>
                       {p.statement}: {p.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {loaded.declared && loaded.declared.length > 0 && (
+              <div className="mt-3">
+                <p className="text-xs font-medium uppercase text-muted">{copy.declaredHeading}</p>
+                <ul className="mt-1 space-y-1 text-xs">
+                  {loaded.declared.map((d, i) => (
+                    <li key={i} className={d.status === 'holds' ? 'text-key' : d.status === 'not_checked' ? 'text-muted' : 'text-broken'}>
+                      <span className="font-medium">{copy.declaredStatus[d.status]}.</span> {d.detail}
+                    </li>
+                  ))}
+                  {loaded.semantic?.refused.map((r, i) => (
+                    <li key={`r${i}`} className="text-muted">
+                      {copy.declaredRefused(r.a, r.b, r.entity)}
+                    </li>
+                  ))}
+                  {loaded.semantic?.problems.map((p, i) => (
+                    <li key={`p${i}`} className="text-weak">
+                      {p}
                     </li>
                   ))}
                 </ul>
