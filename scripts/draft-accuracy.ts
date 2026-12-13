@@ -60,6 +60,7 @@ interface Score {
   kind: boolean;
   grain: boolean;
   filters: boolean;
+  entities: boolean;
   notes: string[];
 }
 
@@ -100,7 +101,12 @@ for (const it of items) {
   const vf = (m: Mapping) => m.filters.filter((f) => f.value !== undefined).map((f) => `${f.binding}=${f.value}`).sort().join(',');
   const filters = vf(d) === vf(c);
   if (!filters) notes.push(`value filters: drafted [${vf(d)}], confirmed [${vf(c)}]`);
-  scores.push({ id: it.id, question: it.question, measure, measureTable, kind, grain, filters, notes });
+  // Inputs the confirmed reading needs (land area for a density) have to be in the draft too. Extra ones are harmless.
+  const ents = (m: Mapping) => new Set(m.entities.filter((e) => e.status === 'bound' && e.binding?.includes('.')).map((e) => e.binding!));
+  const missing = [...ents(c)].filter((b) => !ents(d).has(b));
+  const entities = missing.length === 0;
+  if (!entities) notes.push(`inputs missing from the draft: ${missing.join(', ')}`);
+  scores.push({ id: it.id, question: it.question, measure, measureTable, kind, grain, filters, entities, notes });
 }
 
 // The FEC sample is held out: the draft rules were never tuned on it.
@@ -109,7 +115,7 @@ const tuned = scores.filter((s) => !HELD(s));
 const held = scores.filter(HELD);
 const n = tuned.length;
 const count = (k: keyof Score, set = tuned) => set.filter((s) => s[k] === true).length;
-const allRight = (set: Score[]) => set.filter((s) => s.measure && s.kind && s.grain && s.filters).length;
+const allRight = (set: Score[]) => set.filter((s) => s.measure && s.kind && s.grain && s.filters && s.entities).length;
 const all = allRight(tuned);
 const lines = [
   '# Draft accuracy',
@@ -123,6 +129,7 @@ const lines = [
   `| How it counts (sum, count distinct...) | ${count('kind')}/${n} |`,
   `| Broken out by | ${count('grain')}/${n} |`,
   `| Value filters | ${count('filters')}/${n} |`,
+  `| Inputs it needs (land area for a density) | ${count('entities')}/${n} |`,
   `| Whole reading right, no edits needed | **${all}/${n}** |`,
   '',
   `**Held out** (real FEC files, never used to tune the draft): what it counts ${count('measure', held)}/${held.length}, how ${count('kind', held)}/${held.length}, broken out by ${count('grain', held)}/${held.length}, value filters ${count('filters', held)}/${held.length}, whole reading right **${allRight(held)}/${held.length}**.`,

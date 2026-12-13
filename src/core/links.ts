@@ -319,7 +319,9 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
   if (db && probes.length) {
     for (const p of await overlapBatch(db, probes)) add({ a: p.a, b: p.b, declared: false, nameMatch: false, reason: 'overlap' });
   }
-  return out.slice(0, 400);
+  // Keep the strongest candidates if there are too many: declared keys, then name matches, then the rest.
+  const rank = (c: Candidate) => (c.declared ? 0 : c.nameMatch ? 1 : 2);
+  return out.length <= 400 ? out : [...out].sort((x, y) => rank(x) - rank(y)).slice(0, 400);
 }
 
 /**

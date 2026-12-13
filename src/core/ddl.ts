@@ -68,9 +68,21 @@ function splitTop(s: string, delim: string): string[] {
       cur += ch;
       continue;
     }
+    // Postgres dollar quoting ($$ ... $$, $body$ ... $body$): function bodies full of ; and <
+    if (ch === '$') {
+      const tag = s.slice(i).match(/^\$[A-Za-z_]*\$/)?.[0];
+      if (tag) {
+        const end = s.indexOf(tag, i + tag.length);
+        const stop = end === -1 ? s.length : end + tag.length;
+        cur += s.slice(i, stop);
+        i = stop - 1;
+        continue;
+      }
+    }
     if (ch === '(') depth++;
     if (ch === ')') depth--;
-    if (ch === '<') angle++;
+    // ARRAY<STRING>, STRUCT<a INT64>: a type bracket follows a word; "x < 5" in a function body doesn't
+    if (ch === '<' && /[A-Za-z]/.test(s[i - 1] ?? '')) angle++;
     if (ch === '>' && angle > 0) angle--;
     if (ch === delim && depth === 0 && angle === 0) {
       parts.push(cur);
@@ -188,7 +200,8 @@ export function parseDdl(sql: string): DdlResult {
     if (!head) {
       if (/^\s*CREATE\s+.*\bTABLE\b/i.test(stmt)) {
         problems.push({ statement: n, message: `couldn't read the table name in "${stmt.slice(0, 60)}"` });
-      } else if (!/^\s*(SET|USE|COMMENT|ALTER|CREATE\s+(SCHEMA|DATABASE|INDEX|UNIQUE\s+INDEX|VIEW|SEQUENCE|TYPE|EXTENSION))/i.test(stmt)) {
+      // Everything a dump wraps around the tables (functions, domains, grants, settings) isn't a problem.
+      } else if (!/^\s*(SET|USE|COMMENT|ALTER|DROP|BEGIN|COMMIT|START\s+TRANSACTION|GRANT|REVOKE|ANALYZE|VACUUM|SELECT|COPY|\\\.|CREATE\s+(OR\s+REPLACE\s+)?(SCHEMA|DATABASE|INDEX|UNIQUE\s+INDEX|VIEW|MATERIALIZED\s+VIEW|SEQUENCE|TYPE|EXTENSION|DOMAIN|FUNCTION|PROCEDURE|AGGREGATE|TRIGGER|RULE|POLICY|PUBLICATION|OPERATOR|CAST))/i.test(stmt)) {
         problems.push({ statement: n, message: `skipped: not a CREATE TABLE ("${stmt.slice(0, 40)}")` });
       }
       return;
@@ -292,7 +305,34 @@ export function parseDdl(sql: string): DdlResult {
   });
 
   applyAfterwards(statements, tables, problems);
-  return { tables, problems };
+  return { tables: foldPartitions(statements, tables), problems };
+}
+
+/**
+ * A partition (ALTER TABLE payment ATTACH PARTITION payment_p2022_01, or CREATE TABLE ... PARTITION OF payment)
+ * is part of its parent, not a table of its own: its keys move up to the parent and it disappears.
+ * Pagila declares 50 of them, and as separate tables they buried the real ones.
+ */
+function foldPartitions(statements: string[], tables: Table[]): Table[] {
+  const parentOf = new Map<string, string>();
+  for (const stmt of statements) {
+    const a = stmt.match(new RegExp(`^\\s*ALTER\\s+TABLE\\s+(?:ONLY\\s+)?${NAME}\\s+ATTACH\\s+PARTITION\\s+${NAME}`, 'is'));
+    if (a) parentOf.set(lastNamePart(a[2]).toLowerCase(), lastNamePart(a[1]).toLowerCase());
+    const c = stmt.match(new RegExp(`^\\s*CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${NAME}\\s+PARTITION\\s+OF\\s+${NAME}`, 'is'));
+    if (c) parentOf.set(lastNamePart(c[1]).toLowerCase(), lastNamePart(c[2]).toLowerCase());
+  }
+  if (!parentOf.size) return tables;
+  const byName = new Map(tables.map((t) => [t.name.toLowerCase(), t]));
+  for (const [child, parent] of parentOf) {
+    const ct = byName.get(child);
+    const pt = byName.get(parent);
+    if (!ct || !pt) continue;
+    for (const cc of ct.columns) {
+      const pc = pt.columns.find((x) => x.name.toLowerCase() === cc.name.toLowerCase());
+      if (pc && cc.references && !pc.references) pc.references = cc.references;
+    }
+  }
+  return tables.filter((t) => !parentOf.has(t.name.toLowerCase()));
 }
 
 const NAME = '((?:[`"[][^`"\\]]+[`"\\]]|[\\w$]+)(?:\\s*\\.\\s*(?:[`"[][^`"\\]]+[`"\\]]|[\\w$]+))*)';

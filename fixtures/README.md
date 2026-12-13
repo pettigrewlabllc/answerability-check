@@ -6,7 +6,7 @@ Six cases are modelled on documented public-data gaps: Connecticut's 2022 county
 
 ## How the labels were checked
 
-1. **Expected verdicts first.** They were committed before the engine ran on these cases (`git log fixtures/`).
+1. **Expected verdicts, written with the engine.** Honestly: on the v1 branch the engine, its tests and these labels went in within four minutes of each other, and the squash merge hides the order. These 15 are a check on the rules, not a held-out test. The held-out sets in `heldout/` and `samples/fec-2024` are the ones with labels committed before any run.
 2. **Blind labeller.** A separate model (Sonnet) got each case's question, confirmed reading, definitions and data, in a folder outside this repo, plus plain definitions of the five outcomes. It never saw the rules, thresholds or expected labels, and it could query the data. Its answers are in `labeller-blind.json`.
 3. **LLM baseline.** A separate model (Sonnet) got the same question and reading but only the table definitions, as an analyst pasting DDL into a chat would. Its answers are in `baseline-llm-ddl.json`.
 

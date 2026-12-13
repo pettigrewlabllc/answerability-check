@@ -41,7 +41,7 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 44 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
+npm test             # 53 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
 npm run test:e2e     # 16 browser tests on the production build, desktop and phone, with an accessibility check
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
@@ -67,24 +67,24 @@ Questions without a confirmed reading get a drafted one and no verdict. Edit it,
 
 ## How well it works
 
-Three checks, numbers in [`fixtures/ACCURACY.md`](fixtures/ACCURACY.md), [`fixtures/DRAFT-ACCURACY.md`](fixtures/DRAFT-ACCURACY.md) and [`fixtures/README.md`](fixtures/README.md).
+The honest summary first: the engine's edge is evidence you can check and rerun, not raw accuracy. A careful person, or a model, given the same data reaches most of the same verdicts. What they don't hand you is the match rate on every link, the rows that fall out, where those rows bunch up, and the SQL, every time, the same way.
 
 | | Score |
 |---|---|
-| Verdicts on 15 test cases (6 modelled on documented public-data gaps) | 15/15 |
-| A separate model with the data, never shown the rules, agrees with the expected answers | 15/15 |
+| Verdicts on the 15-case fixture (6 modelled on documented public-data gaps) | 15/15 |
+| A separate model with the same data, never shown the rules | 15/15 too |
 | An LLM given only the table definitions | 8/15 (10/15 if "looks answerable" counts as answerable) |
-| Verdicts on 5 held-out questions about real FEC files, expected answers written before the first run | 4/5 first run, 5/5 after one general fix |
-| The drafted reading, right with no edits: tuning set / held out | 21/25 / 2/5 |
-| **v1.2:** verdicts on 44 held-out questions about 4 public databases (Pagila, Chinook, MovieLens, NYC taxi; 66 runs, since Pagila and Chinook run with and without their schema), labels written blind before each run | batch 1: 28/30 first run · batch 2: 28/30 first run · now 64/66 |
-| **v1.2:** the drafted reading on 20 questions it had never seen | 6/20 |
-| **v1.2:** Pagila read straight from Postgres instead of CSV | 11/11 |
+| Verdicts on 44 held-out questions about 4 public databases (Pagila, Chinook, MovieLens, NYC taxi; 66 runs), labels written blind before each run | batch 1: 34/36 · batch 2: 29/30 |
+| ...with every hop on the path a real foreign key, not just the right word | batch 1: 34/36 · batch 2: 28/30 |
+| A "model" that never opens a table and only reads which parts of the reading were marked missing | batch 1: 31/36 · batch 2: 28/30 |
+| The drafted reading, right with no edits, including the inputs it needs: tuning set / FEC held out / 20 unseen | 16/25 / 3/5 / 6/20 |
+| Pagila read straight from Postgres instead of CSV | 11/11 |
 
-The held-out sets and their history are in [`heldout/README.md`](heldout/README.md). The two verdict misses left are the same disagreement, and it's a product call: when the breakdown is the whole point and isn't in the data ("trips per driver"), the rule says *partly* and the labeller says *not answerable*.
+Read those rows together. Most held-out verdicts follow from the reading itself, so the flags-only row comes close. The engine earns its place on the questions where the data decides: fan-out, sibling joins, two routes between the same tables, keys that leak. The path row exists because a right answer for the wrong reason isn't right. An adversarial review on 2026-12-13 found one (taxi trips counted by drop-off zone for a pickup question). The fixes are in [`heldout/README.md`](heldout/README.md).
 
-Three honest notes. The first fixture run scored 14/15; the miss led to a general fix, but it was found on that fixture. The held-out FEC run caught something the synthetic data never had: most committees have no candidate at all, and counting those empty keys as failed matches made a fine question look unanswerable. Empty keys now get their own note instead. And the drafted reading is a starting point, not an answer: it gets 2 of 5 held-out questions fully right, which is why nothing gets a verdict until you confirm the reading.
+The two verdict misses left are the same disagreement, and it's a product call: when the breakdown is the whole point and isn't in the data ("trips per driver"), the rule says *partly* and the labeller says *not answerable*.
 
-The LLM baseline does about as well as the tool wherever definitions are enough. Where it misses is exactly where data matters: the Connecticut break, keys that leak or break, and two systems using the same column name for different IDs. That's the point of the tool. Match rates come from SQL, and you can rerun every one: the evidence panel shows the query.
+The drafted reading is a starting point, not an answer. Density questions miss their land-area input every time, which is why the draft now lists the words of your question it didn't use ("density") before you confirm.
 
 ## How it decides
 
@@ -105,6 +105,7 @@ On an Apple-silicon laptop, in the browser:
 | 2 files, 73 MB (2M orders, 200k customers) | 13 s | verdict in 0.1 s after that |
 | 2 files, 230 MB (5.5M orders) | 32 s | the CLI does the same in about 5 s |
 | 2 tables x 60 columns, 50k rows each | 3 s (CLI) | finds the one real key, no coincidental ones |
+| Pagila, 15 tables with integer ids | 1 s (CLI) | 25 key links, all real foreign keys (81 before plain integers stopped counting as keys on overlap alone) |
 
 Messy files load one by one: ragged rows are padded, latin-1 is detected and converted, unreadable rows are skipped and counted, and an empty file is skipped with a reason, without stopping the others. Table definitions can declare keys inside `CREATE TABLE` or afterwards (`ALTER TABLE ... ADD CONSTRAINT`, `CREATE UNIQUE INDEX`, the way `pg_dump` writes them).
 
