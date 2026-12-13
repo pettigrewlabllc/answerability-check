@@ -189,7 +189,9 @@ export async function computeVerdict(
   const path: Hop[] = [];
   // Two tables that connect more than one way (pickup zone and dropoff zone): if the reading names one of
   // the columns, use that link and drop the others; if it doesn't, the question is ambiguous.
-  const named = new Set([m.measure, ...m.entities, ...m.filters, ...m.grain].map((c) => (c.status === 'bound' ? c.binding?.toLowerCase() : undefined)).filter(Boolean) as string[]);
+  // Only a column added under Involves picks a route: the measure or breakdown happening to be a key column
+  // (counting committees.CMTE_ID) says what to count, not how to join.
+  const named = new Set(m.entities.map((c) => (c.status === 'bound' ? c.binding?.toLowerCase() : undefined)).filter(Boolean) as string[]);
   const usable = (l: Link) => ['key', 'declared', 'weak'].includes(l.class_from_a.cls) || ['key', 'declared', 'weak'].includes(l.class_from_b.cls);
   const pairOf = (l: Link) => [l.a.table, l.b.table].sort().join('\u0000');
   const sideNamed = (l: Link) => [l.a, l.b].some((sd) => sd.columns.some((c) => named.has(`${sd.table}.${c}`.toLowerCase())));
@@ -402,7 +404,12 @@ export async function computeVerdict(
     if (!l || dropped.has(l.id)) continue;
     const others = (groups.get(pairOf(l)) ?? []).filter((x) => x.id !== l.id && !dropped.has(x.id));
     if (!others.length) continue;
-    const routes = [l, ...others].map((x) => `${sideLabel(x.a)} = ${sideLabel(x.b)}`);
+    // With data, how many rows each route ties together: two routes, two numbers.
+    const routes = [l, ...others].map((x) => {
+      const fromA = x.a.table === h.from;
+      const n = x.data ? (fromA ? x.data.matched_rows_a_n : x.data.matched_rows_b_n) : undefined;
+      return `${sideLabel(x.a)} = ${sideLabel(x.b)}${n !== undefined ? ` (${n.toLocaleString('en-US')} ${h.from} rows match)` : ''}`;
+    });
     reasons.push({
       code: 'AMBIGUOUS_JOIN',
       outcome: 'partly',

@@ -37,3 +37,5 @@ What the held-out misses show, left for v1.1 so the held-out set stays clean:
 ## Held-out verdicts (FEC)
 
 `samples/fec-2024/expected.yml` was committed before the engine ran on the FEC files. First run: 4/5. The miss (committees per candidate) came from counting committees with no candidate at all (about 60%, mostly PACs) as failed matches. Empty keys now mean "not linked" and get their own note; after that general fix, 5/5.
+
+Since the adversarial review (2026-12-13), q2 ("How many committees does each candidate have?") reads *partly*, and the label says *answerable*. The label stays as written. Committees and candidates connect two ways in these files: the committee's own CAND_ID (8,195 committees match) and the candidate's principal campaign committee, CAND_PCC = CMTE_ID (7,540). Those give different counts, and the question doesn't say which it means. My read is that the tool is right and this is the kind of thing it exists to catch. So the FEC held-out score is 4/5 by the label.
