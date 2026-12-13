@@ -129,3 +129,9 @@ fixtures/     15 accuracy cases, blind labels, LLM baseline
 ```
 
 Census data is public domain (U.S. Census Bureau, Population Estimates Program 2023 and 2020 Gazetteer files).
+
+## Licence and data
+
+The code is MIT (see [`LICENSE`](LICENSE)). The sample data is public domain (U.S. Census Bureau, Federal Election Commission) or generated here. Held-out sets with other terms are downloaded by a script and never committed. Details in [`DATA.md`](DATA.md).
+
+Made by Joel Pettigrew at [Pettigrew Lab](https://pettigrewlab.com).

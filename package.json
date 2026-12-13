@@ -2,6 +2,7 @@
   "name": "answerability-check",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Find out whether your data can answer a business question, and what's missing, before anyone writes a query.",
   "bin": {
