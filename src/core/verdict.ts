@@ -226,7 +226,22 @@ export async function computeVerdict(
           : tk
             ? `To connect them, ${root} needs a column holding ${target}'s key (${target}.${tk}).`
             : undefined;
-        add({ code: 'NO_PATH', outcome: 'not_answerable', detail: `Nothing connects ${root} to ${target}. No shared key, and no attribute to match on.`, fix });
+        // Same column name on both sides, different values: the classic trap, so name it.
+        const ends = (l: Link) => [l.a.table, l.b.table];
+        const clash =
+          links.find((l) => l.class === 'name_collision' && ends(l).includes(root) && ends(l).includes(target)) ??
+          links.find((l) => l.class === 'name_collision' && (ends(l).includes(root) || ends(l).includes(target)));
+        const clashNote = clash
+          ? (() => {
+              const mine = ends(clash).includes(root) ? root : target;
+              const [here, there] = clash.a.table === mine ? [clash.a, clash.b] : [clash.b, clash.a];
+              const d = clash.data;
+              const n = d ? (clash.a.table === mine ? d.matched_rows_a_n : d.matched_rows_b_n) : undefined;
+              const rows = d ? (clash.a.table === mine ? d.rows_a : d.rows_b) : undefined;
+              return ` ${sideLabel(here)} looks like it should point at ${sideLabel(there)}${n !== undefined && rows !== undefined ? `, but ${n.toLocaleString('en-US')} of ${rows.toLocaleString('en-US')} rows match` : ''}: same name, different IDs.`;
+            })()
+          : ' No shared key, and no attribute to match on.';
+        add({ code: 'NO_PATH', outcome: 'not_answerable', detail: `Nothing connects ${root} to ${target}.${clashNote}`, fix });
         continue;
       }
       p.via.forEach((e, depth) => used.set(`${e.link.id}:${e.from}`, { e, depth }));
@@ -322,7 +337,16 @@ export async function computeVerdict(
       const nullsN = ev ? (fromA ? ev.null_rows_a : ev.null_rows_b) : 0;
       const rowsN = ev ? (fromA ? ev.rows_a : ev.rows_b) - nullsN : 0;
       const examples = ev ? (fromA ? ev.unmatched_examples_a : ev.unmatched_examples_b) : [];
-      const rate = dc.matched !== undefined ? `${matchedN.toLocaleString('en-US')} of ${rowsN.toLocaleString('en-US')} ${e.from} rows with a key (${pct(dc.matched)})` : '';
+      // When matching only works after cleanup (case, spaces, leading zeros), say both numbers: the raw
+      // count beside the cleaned-up rate read as wrong arithmetic (2,060 of 6,000 is not 41.9%).
+      const normRate = ev && ev.needs_normalisation ? (fromA ? ev.normalised_matched_rows_a : ev.normalised_matched_rows_b) : undefined;
+      const cleaned = ev?.needs_normalisation === 'strip_leading_zeros' ? 'leading zeros are' : 'case and stray spaces are';
+      const rate =
+        dc.matched === undefined
+          ? ''
+          : normRate !== undefined && rowsN
+            ? `${matchedN.toLocaleString('en-US')} of ${rowsN.toLocaleString('en-US')} ${e.from} rows with a key match as stored (${pct(matchedN / rowsN)}), and ${Math.round(normRate * rowsN).toLocaleString('en-US')} (${pct(normRate)}) once ${cleaned} ignored`
+            : `${matchedN.toLocaleString('en-US')} of ${rowsN.toLocaleString('en-US')} ${e.from} rows with a key (${pct(dc.matched)})`;
       if (ev && nullsN > 0 && !filtered) {
         const col = (fromA ? e.link.a : e.link.b).columns.join(' + ');
         add({
@@ -341,7 +365,7 @@ export async function computeVerdict(
           }
           break;
         case 'declared':
-          add({ code: 'UNVERIFIED', outcome: 'answerable_unverified', link: e.link.id, detail: `${label} is declared in the definitions. Without data there's no way to check how many rows actually match.` });
+          add({ code: 'UNVERIFIED', outcome: 'answerable_unverified', link: e.link.id, detail: `${label} ${e.link.ddl?.declared_fk ? 'is declared in the definitions' : 'matches by name in the definitions, with a key on one side'}. Without data there's no way to check how many rows actually match.` });
           break;
         case 'weak':
           if (!filtered) await segment(e);
@@ -359,7 +383,7 @@ export async function computeVerdict(
             code: 'ENTITY_MATCH',
             outcome: 'needs_entity_matching',
             link: e.link.id,
-            detail: `${label}: the only way across is matching on ${(fromA ? e.link.a : e.link.b).columns.join(' + ')}, which isn't an ID.${rate ? ` ${rate} match today.` : ''} Someone has to decide when two records are the same thing.`,
+            detail: `${label}: the only way across is matching on ${(fromA ? e.link.a : e.link.b).columns.join(' + ')}, which isn't an ID.${rate ? ` ${normRate !== undefined ? rate.charAt(0).toUpperCase() + rate.slice(1) : `${rate} match today`}.` : ''} Someone has to decide when two records are the same thing.`,
           });
           break;
       }

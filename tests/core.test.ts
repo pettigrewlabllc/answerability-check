@@ -232,6 +232,9 @@ describe('samples end to end', () => {
   it('device fleet: data and definitions disagree on the helpdesk ids', async () => {
     const data = await run('device-fleet', devices);
     expect(data.out.map((q) => q.verdict?.outcome)).toEqual(['needs_entity_matching', 'answerable', 'answerable', 'not_answerable', 'partly']);
+    // counts and percentages agree, and the same-name trap is named
+    expect(JSON.stringify(data.out[0].verdict!.reasons)).toContain('2,060 of 6,000 device_telemetry rows with a key match as stored (34.3%)');
+    expect(data.out[3].verdict!.reasons.find((r) => r.code === 'NO_PATH')!.detail).toContain('same name, different IDs');
     const ddl = await run('device-fleet', [], readFileSync(join(root, 'device-fleet', 'schema.sql'), 'utf8'));
     expect(ddl.out.map((q) => q.verdict?.outcome)).toEqual(['needs_entity_matching', 'answerable_unverified', 'answerable_unverified', 'answerable_unverified', 'partly']);
   });
