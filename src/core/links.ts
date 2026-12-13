@@ -437,6 +437,57 @@ async function unmatched(db: QueryRunner, from: Side, to: Side, label: string | 
   return rows.map((r) => (r.l ? `${r.v} · ${r.l}` : String(r.v)));
 }
 
+export interface DropCluster {
+  column: string;
+  value: string;
+  /** rows with this value that fall out, and rows with this value in all */
+  dropped: number;
+  total: number;
+  /** all rows that fall out, any value */
+  allDropped: number;
+  /** for a sum: how much of it the dropped rows carry, and the whole */
+  lost?: number;
+  whole?: number;
+}
+
+/**
+ * Where the rows that find no match bunch up: the value of a small category column (a state, a segment)
+ * that most of them share. "Every row that falls out is Connecticut" is the finding people miss.
+ */
+export async function whereTheyFall(db: QueryRunner, from: Side, to: Side, candidates: string[], measureCol?: string): Promise<DropCluster | undefined> {
+  const ef = expr(from);
+  const et = expr(to);
+  const out = `${ef} IS NOT NULL AND ${ef} NOT IN (SELECT ${et} FROM ${qi(to.table)} WHERE ${et} IS NOT NULL)`;
+  let best: (DropCluster & { score: number }) | undefined;
+  for (const c of candidates) {
+    const g = `trim(CAST(${qi(c)} AS VARCHAR))`;
+    const [r] = await db.all(`WITH u AS (SELECT ${g} AS g FROM ${qi(from.table)} WHERE ${out}),
+      top AS (SELECT g, count(*) AS dropped FROM u WHERE g IS NOT NULL AND g <> '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 1)
+      SELECT top.g, top.dropped, (SELECT count(*) FROM u) AS all_dropped,
+        (SELECT count(*) FROM ${qi(from.table)} WHERE ${g} = top.g AND ${ef} IS NOT NULL) AS total FROM top`);
+    if (!r) continue;
+    const dropped = Number(r.dropped);
+    const allDropped = Number(r.all_dropped);
+    const total = Number(r.total);
+    const share = dropped / allDropped;
+    const coverage = dropped / total;
+    if (allDropped < 2 || dropped < 2 || share < 0.6 || coverage < 0.5) continue;
+    const score = share * coverage;
+    if (!best || score > best.score) best = { column: c, value: String(r.g), dropped, total, allDropped, score };
+  }
+  if (!best) return undefined;
+  if (measureCol) {
+    const m = `TRY_CAST(${qi(measureCol)} AS DOUBLE)`;
+    const [r] = await db.all(`SELECT sum(${m}) FILTER (WHERE ${out}) AS lost, sum(${m}) AS whole FROM ${qi(from.table)} WHERE ${ef} IS NOT NULL`);
+    if (r && r.whole !== null) {
+      best.lost = Number(r.lost ?? 0);
+      best.whole = Number(r.whole);
+    }
+  }
+  const { score: _s, ...cluster } = best;
+  return cluster;
+}
+
 export async function measureLink(
   db: QueryRunner,
   a: Side,

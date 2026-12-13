@@ -1,5 +1,5 @@
 // The verdict: deterministic rules over a confirmed mapping and the link evidence (spec §5.3, §13).
-import { CLASS_RANK, directedClass, measureLink, nameTokens, sideLabel, THRESHOLDS, type DirectedClass, type Link, type Thresholds } from './links.js';
+import { CLASS_RANK, directedClass, measureLink, nameTokens, sideLabel, THRESHOLDS, whereTheyFall, type DirectedClass, type Link, type Thresholds } from './links.js';
 import { bindingColumn, bindingTable, requiredTables, type Filter, type Mapping } from './mapping.js';
 import { keyColumn, nearestColumns, type HintContext } from './hints.js';
 import { qi, ql, type QueryRunner } from './runner.js';
@@ -28,7 +28,8 @@ export type ReasonCode =
   | 'DROPS_ROWS'
   | 'NATURAL_KEY'
   | 'NULL_KEYS'
-  | 'AMBIGUOUS_JOIN';
+  | 'AMBIGUOUS_JOIN'
+  | 'SEGMENT_DROPS';
 
 export interface Reason {
   code: ReasonCode;
@@ -135,6 +136,28 @@ export async function computeVerdict(
 ): Promise<Verdict> {
   const reasons: Reason[] = [];
   const add = (r: Reason) => reasons.push(r);
+  // Where the rows that fall out bunch up: one state, one segment. Said once per question, first among the notes.
+  let segmentSaid = false;
+  const segment = async (e: { link: Link; from: string; to: string }) => {
+    if (segmentSaid || !db || !ctx || !e.link.data) return;
+    const fromSide = e.link.a.table === e.from ? e.link.a : e.link.b;
+    const toSide = e.link.a.table === e.from ? e.link.b : e.link.a;
+    const cands = (ctx.profiles.get(e.from)?.columns ?? [])
+      .filter((c) => c.distinct >= 2 && c.distinct <= 200 && c.uniq < 0.5 && !fromSide.columns.includes(c.column) && !['empty', 'date', 'decimal'].includes(c.format))
+      .slice(0, 12)
+      .map((c) => c.column);
+    if (!cands.length) return;
+    const mt = bindingTable(m.measure.status === 'bound' ? m.measure.binding : undefined);
+    const mc = m.measure.kind === 'sum' && mt === e.from ? bindingColumn(m.measure.binding) : undefined;
+    const f = await whereTheyFall(db, fromSide, toSide, cands, mc);
+    if (!f) return;
+    segmentSaid = true;
+    const n = (x: number) => Math.round(x).toLocaleString('en-US');
+    const lead = f.dropped === f.allDropped ? `Every row that falls out is ${f.column} = ${f.value}` : `${n(f.dropped)} of the ${n(f.allDropped)} rows that fall out are ${f.column} = ${f.value}`;
+    const cover = f.dropped === f.total ? `That's all ${n(f.total)} of its rows, so for ${f.value} you'd get nothing.` : `That's ${n(f.dropped)} of its ${n(f.total)} rows (${pct(f.dropped / f.total)}).`;
+    const carry = f.lost !== undefined && f.whole ? ` Together they carry ${n(f.lost)} of the ${n(f.whole)} total ${mc} (${pct(f.lost / f.whole)}).` : '';
+    reasons.unshift({ code: 'SEGMENT_DROPS', outcome: 'info', link: e.link.id, detail: `${lead}. ${cover}${carry}` });
+  };
   // For a concept nothing is bound to: the closest columns, or a plain "this needs a new source".
   const near = (concept: string): string | undefined => {
     if (!ctx) return undefined;
@@ -261,6 +284,7 @@ export async function computeVerdict(
         case 'key':
           if (dc.natural_key) add({ code: 'NATURAL_KEY', outcome: 'info', link: e.link.id, detail: `${label} joins on an attribute, not an ID, but here it behaves like a key: ${rate} match.` });
           if (ev && !filtered && matchedN < rowsN) {
+            await segment(e);
             add({ code: 'DROPS_ROWS', outcome: 'info', link: e.link.id, detail: `${label}: ${rate} find a match. ${(rowsN - matchedN).toLocaleString('en-US')} don't: ${examples.slice(0, 9).join('; ')}.` });
           }
           break;
@@ -268,12 +292,14 @@ export async function computeVerdict(
           add({ code: 'UNVERIFIED', outcome: 'answerable_unverified', link: e.link.id, detail: `${label} is declared in the definitions. Without data there's no way to check how many rows actually match.` });
           break;
         case 'weak':
+          if (!filtered) await segment(e);
           add({ code: 'WEAK_LINK', outcome: 'partly', link: e.link.id, detail: `${label}: only ${rate} find a match. The rest fall out of any answer. Examples: ${examples.slice(0, 4).join('; ')}.` });
           break;
         case 'many_to_many':
           add({ code: 'MANY_TO_MANY', outcome: 'partly', link: e.link.id, detail: `${label}: neither side is unique, so rows can match many-to-many. Going through the table that owns this key is usually the fix.` });
           break;
         case 'broken':
+          if (!filtered) await segment(e);
           add({ code: 'LINK_BROKEN', outcome: 'not_answerable', link: e.link.id, detail: `${label} looks like a key, but only ${rate} find a match. Examples that don't: ${examples.slice(0, 4).join('; ')}.` });
           break;
         case 'entity_match':

@@ -223,6 +223,8 @@ describe('samples end to end', () => {
     const { out, yaml } = await run('us-counties', counties);
     expect(out.map((q) => q.verdict?.outcome)).toEqual(['answerable', 'not_answerable', 'answerable', 'partly', 'not_answerable']);
     expect(out[0].verdict!.reasons.find((r) => r.code === 'DROPS_ROWS')!.detail).toContain('Capitol Planning Region');
+    // nobody asked about Connecticut, and the tool says it anyway
+    expect(out[0].verdict!.reasons.find((r) => r.code === 'SEGMENT_DROPS')!.detail).toMatch(/Every row that falls out is STNAME = Connecticut\. That's all 9 of its rows.*3,617,176/);
     expect(out[1].verdict!.reasons[0].code).toBe('FILTER_BREAKS_LINK');
     expect(yaml).toContain('class: name_collision'); // gazetteer NAME vs state NAME
   });
