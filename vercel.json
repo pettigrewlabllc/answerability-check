@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci",
+  "buildCommand": "npx vite build --base=/tools/answerability-check/app/",
+  "outputDirectory": "dist",
+  "framework": null,
+  "redirects": [
+    { "source": "/", "destination": "/tools/answerability-check/app/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/tools/answerability-check/app", "destination": "/index.html" },
+    { "source": "/tools/answerability-check/app/", "destination": "/index.html" },
+    { "source": "/tools/answerability-check/app/:path*", "destination": "/:path*" }
+  ],
+  "headers": [
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+  ]
+}

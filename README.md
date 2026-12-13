@@ -26,6 +26,8 @@ You type the question. You give it your tables, or just their definitions. It te
 
 It's for whoever has been asked to commit to a metric and wants to know it's real first: a data lead before planning, an analyst inheriting someone else's tables, a student merging two public files the night before it's due. Files are read in your browser. Nothing leaves your machine.
 
+**Try it:** [pettigrewlab.com/tools/answerability-check/app](https://www.pettigrewlab.com/tools/answerability-check/app/?sample=counties) runs in your browser, with the Census sample loaded. Nothing you load is uploaded.
+
 ## How it works
 
 1. **Load** CSV, Excel, Parquet or JSON files, paste `CREATE TABLE` statements (Postgres, ANSI, Snowflake and BigQuery types), or both. Files are read in your browser. Nothing leaves your machine. The CLI can also read straight from Postgres, MySQL, SQLite or a DuckDB file.
@@ -48,7 +50,7 @@ It's for whoever has been asked to commit to a metric and wants to know it's rea
 Load **US counties (real Census data)**. It's the 2023 county population estimates and the 2020 Census county area file.
 
 - *What is the population density of each US county?* Answerable. 3,135 of 3,144 counties join, and the tool names the 9 that don't.
-- *...of each Connecticut county?* Not with these tables. 0 of 9 rows match. Open it directly: `http://localhost:3083/?sample=counties&q=2`.
+- *...of each Connecticut county?* Not with these tables. 0 of 9 rows match. Open it directly: [pettigrewlab.com/tools/answerability-check/app/?sample=counties&q=2](https://www.pettigrewlab.com/tools/answerability-check/app/?sample=counties&q=2).
 
 Same files, same join. Connecticut swapped its 8 counties for 9 planning regions in 2022, so a 2023 file and a 2020 file agree everywhere except the one state you might be asking about. Neither file is wrong. The question decides whether the join works.
 
