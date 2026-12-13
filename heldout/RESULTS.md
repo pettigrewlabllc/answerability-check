@@ -14,7 +14,7 @@ Batch 1 tuned the drafting rules after its first run; batch 2 was written afterw
 | batch 1 | chinook | data | q1 | How many customers do we have in each country? | answerable | answerable | PATH_OK |
 | batch 1 | chinook | data | q2 | What are our total sales by billing country? | answerable | answerable | PATH_OK |
 | batch 1 | chinook | data | q3 | How much did we make from rock tracks? | answerable | answerable | PATH_OK |
-| batch 1 | chinook | data | q4 | What's our total invoice amount for each genre? | partly | partly | FANOUT |
+| batch 1 | chinook | data | q4 | What's our total invoice amount for each genre? | partly | partly | FANOUT, LONG_PATH |
 | batch 1 | chinook | data | q5 | Which sales rep brings in the most revenue? | answerable | needs_entity_matching ✗ | ENTITY_MATCH |
 | batch 1 | chinook | data | q6 | What's the profit margin on each album? | not_answerable | not_answerable | MEASURE_ABSENT |
 | batch 2 | chinook | data | q7 | revenue by month 2022 | partly | partly | CONCEPT_DERIVABLE |
@@ -25,7 +25,7 @@ Batch 1 tuned the drafting rules after its first run; batch 2 was written afterw
 | batch 1 | chinook | data + schema | q1 | How many customers do we have in each country? | answerable | answerable | PATH_OK |
 | batch 1 | chinook | data + schema | q2 | What are our total sales by billing country? | answerable | answerable | PATH_OK |
 | batch 1 | chinook | data + schema | q3 | How much did we make from rock tracks? | answerable | answerable | PATH_OK |
-| batch 1 | chinook | data + schema | q4 | What's our total invoice amount for each genre? | partly | partly | FANOUT |
+| batch 1 | chinook | data + schema | q4 | What's our total invoice amount for each genre? | partly | partly | FANOUT, LONG_PATH |
 | batch 1 | chinook | data + schema | q5 | Which sales rep brings in the most revenue? | answerable | answerable | PATH_OK |
 | batch 1 | chinook | data + schema | q6 | What's the profit margin on each album? | not_answerable | not_answerable | MEASURE_ABSENT |
 | batch 2 | chinook | data + schema | q7 | revenue by month 2022 | partly | partly | CONCEPT_DERIVABLE |
@@ -57,7 +57,7 @@ Batch 1 tuned the drafting rules after its first run; batch 2 was written afterw
 | batch 2 | nyc-taxi | data | q11 | Average customer rating per trip | not_answerable | not_answerable | MEASURE_ABSENT, GRAIN_UNAVAILABLE |
 | batch 1 | pagila | data | q1 | How many films do we have in each rating? | answerable | answerable | PATH_OK |
 | batch 1 | pagila | data | q2 | What are total payments by store? | answerable | answerable | PATH_OK |
-| batch 1 | pagila | data | q3 | How much revenue did each film category bring in during 2022? | partly | partly | FANOUT |
+| batch 1 | pagila | data | q3 | How much revenue did each film category bring in during 2022? | partly | partly | FANOUT, LONG_PATH |
 | batch 1 | pagila | data | q4 | How many rentals were of PG-13 films? | answerable | answerable | PATH_OK |
 | batch 1 | pagila | data | q5 | What's the profit margin on each film? | not_answerable | not_answerable | MEASURE_ABSENT |
 | batch 1 | pagila | data | q6 | How many rentals came back late? | partly | partly | CONCEPT_DERIVABLE |
@@ -68,7 +68,7 @@ Batch 1 tuned the drafting rules after its first run; batch 2 was written afterw
 | batch 2 | pagila | data | q11 | average customer age by city | not_answerable | not_answerable | MEASURE_ABSENT |
 | batch 1 | pagila | data + schema | q1 | How many films do we have in each rating? | answerable | answerable | PATH_OK |
 | batch 1 | pagila | data + schema | q2 | What are total payments by store? | answerable | answerable | PATH_OK |
-| batch 1 | pagila | data + schema | q3 | How much revenue did each film category bring in during 2022? | partly | partly | FANOUT |
+| batch 1 | pagila | data + schema | q3 | How much revenue did each film category bring in during 2022? | partly | partly | FANOUT, LONG_PATH |
 | batch 1 | pagila | data + schema | q4 | How many rentals were of PG-13 films? | answerable | answerable | PATH_OK |
 | batch 1 | pagila | data + schema | q5 | What's the profit margin on each film? | not_answerable | not_answerable | MEASURE_ABSENT |
 | batch 1 | pagila | data + schema | q6 | How many rentals came back late? | partly | partly | CONCEPT_DERIVABLE |
