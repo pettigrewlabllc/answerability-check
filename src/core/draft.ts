@@ -228,7 +228,9 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
       if (i + 1 < upto && !used.has(i + 1)) phrases.push({ text: `${w[i]} ${w[i + 1]}`, idx: [i, i + 1] });
     }
     const hits = new Map<string, { col: ColInfo; raw: string; rank: number }[]>();
-    const list = phrases.filter((x) => x.text.length >= 3);
+    // two-letter codes typed in capitals ("in CT", "NY customers") are values worth looking up
+    const codes = new Set((question.match(/\b[A-Z]{2}\b/g) ?? []).map((x) => x.toLowerCase()));
+    const list = phrases.filter((x) => x.text.length >= 3 || codes.has(x.text));
     if (list.length) {
       const inList = list.map((x) => `'${x.text.replace(/'/g, "''")}'`).join(',');
       for (const c of cols) {
@@ -499,5 +501,22 @@ export async function draftMapping(question: string, schema: Schema, profiles: M
     if (t && t.name !== mt && !m.grain.some((g) => g.binding?.startsWith(`${t.name}.`))) m.entities.push({ concept: term, binding: t.name, status: 'bound' });
     else if (!t && SYNONYMS[term] !== undefined && !cols.some((c) => score(term, c.col.name) > 0)) m.entities.push({ concept: term, status: 'absent' });
   }
+  // 5. Words the reading doesn't account for. "Population density" bound to a population column leaves
+  // "density" behind; the person should see that before confirming, not after a yes.
+  const bound = [m.measure, ...m.entities, ...m.filters, ...m.grain].filter((c) => c.status === 'bound' && c.binding);
+  const values = m.filters.map((f) => String(f.value ?? '').toLowerCase()).join(' ');
+  const covers = (word: string) => {
+    const t = sing(word);
+    if (values.includes(word)) return true;
+    for (const c of [m.measure, ...m.entities, ...m.filters, ...m.grain]) {
+      const parts = c.concept.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      // a missing or worked-out part is already on screen as such; a one-word concept is what got bound
+      if (c.status !== 'bound' && parts.includes(word)) return true;
+      if (c.status === 'bound' && parts.length === 1 && sing(parts[0]) === t) return true;
+    }
+    return bound.some((c) => c.binding!.split('.').some((name) => score(t, name) > 0));
+  };
+  const unused = [...new Set(w.filter((x, i) => x.length >= 3 && !STOP.has(x) && !/^\d+$/.test(x) && !MONTHS.includes(x) && !(used.has(i) && dateWords.includes(x)) && !covers(x)))];
+  if (unused.length) m.unused_words = unused;
   return m;
 }

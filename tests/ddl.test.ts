@@ -90,3 +90,56 @@ describe('keys declared after the table (pg_dump style)', () => {
     expect(r.problems).toEqual([]);
   });
 });
+
+describe('links from definitions alone (found on the EHRSQL schema)', () => {
+  it("doesn't link two tables because each has its own ROW_ID, and doesn't report DROP TABLE as a problem", async () => {
+    const { buildWorkspace } = await import('../src/core/workspace');
+    const { linksFor } = await import('../src/core/analyse');
+    const ws = await buildWorkspace(
+      undefined,
+      [],
+      `DROP TABLE IF EXISTS A; CREATE TABLE A (ROW_ID INT PRIMARY KEY, X TEXT);
+       DROP TABLE IF EXISTS B; CREATE TABLE B (ROW_ID INT PRIMARY KEY, Y TEXT);`,
+    );
+    expect(ws.problems).toEqual([]);
+    expect(await linksFor(ws)).toEqual([]);
+  });
+  it('a column declared as pointing at one table is not also a key into another table with the same column name', async () => {
+    const { buildWorkspace } = await import('../src/core/workspace');
+    const { linksFor } = await import('../src/core/analyse');
+    const ws = await buildWorkspace(
+      undefined,
+      [],
+      `CREATE TABLE D_DIAG (ICD9_CODE TEXT UNIQUE, TITLE TEXT);
+       CREATE TABLE D_PROC (ICD9_CODE TEXT UNIQUE, TITLE TEXT);
+       CREATE TABLE DIAG (HADM_ID INT, ICD9_CODE TEXT, FOREIGN KEY (ICD9_CODE) REFERENCES D_DIAG(ICD9_CODE));`,
+    );
+    const pairs = (await linksFor(ws)).map((l) => new Set([l.a.table, l.b.table]));
+    const has = (x: string, y: string) => pairs.some((p) => p.has(x) && p.has(y));
+    expect(has('DIAG', 'D_DIAG')).toBe(true);
+    expect(has('DIAG', 'D_PROC')).toBe(false);
+  });
+});
+
+describe('pg_dump files (adversarial review, 2026-12-13)', () => {
+  it('reads tables past function bodies, and folds partitions into their parent with their keys', () => {
+    const r = parseDdl(`
+      CREATE FUNCTION public.f() RETURNS int LANGUAGE plpgsql AS $_$ BEGIN IF 1 < 2 THEN RETURN 1; END IF; END $_$;
+      CREATE DOMAIN public.year AS integer;
+      SELECT pg_catalog.set_config('search_path', '', false);
+      CREATE TABLE public.staff (staff_id integer NOT NULL);
+      CREATE TABLE public.payment (payment_id integer, staff_id integer NOT NULL) PARTITION BY RANGE (payment_id);
+      CREATE TABLE public.payment_p1 (payment_id integer, staff_id integer NOT NULL);
+      ALTER TABLE ONLY public.payment ATTACH PARTITION public.payment_p1 FOR VALUES FROM (1) TO (100);
+      ALTER TABLE ONLY public.staff ADD CONSTRAINT staff_pkey PRIMARY KEY (staff_id);
+      ALTER TABLE ONLY public.payment_p1 ADD CONSTRAINT p1_staff_fkey FOREIGN KEY (staff_id) REFERENCES public.staff(staff_id);
+    `);
+    expect(r.problems).toEqual([]);
+    expect(r.tables.map((t) => t.name).sort()).toEqual(['payment', 'staff']);
+    expect(r.tables.find((t) => t.name === 'payment')!.columns.find((c) => c.name === 'staff_id')!.references).toEqual({ table: 'staff', column: 'staff_id' });
+  });
+  it('still reads BigQuery ARRAY<STRING> types', () => {
+    const r = parseDdl('CREATE TABLE `p.d.t` (id INT64, tags ARRAY<STRING>, s STRUCT<a INT64, b STRING>); CREATE TABLE u (id INT64);');
+    expect(r.tables.map((t) => t.name)).toEqual(['t', 'u']);
+  });
+});

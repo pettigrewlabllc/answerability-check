@@ -6,7 +6,7 @@ Six cases are modelled on documented public-data gaps: Connecticut's 2022 county
 
 ## How the labels were checked
 
-1. **Expected verdicts first.** They were committed before the engine ran on these cases (`git log fixtures/`).
+1. **Expected verdicts, written with the engine.** Honestly: on the v1 branch the engine, its tests and these labels went in within four minutes of each other, and the squash merge hides the order. These 15 are a check on the rules, not a held-out test. The held-out sets in `heldout/` and `samples/fec-2024` are the ones with labels committed before any run.
 2. **Blind labeller.** A separate model (Sonnet) got each case's question, confirmed reading, definitions and data, in a folder outside this repo, plus plain definitions of the five outcomes. It never saw the rules, thresholds or expected labels, and it could query the data. Its answers are in `labeller-blind.json`.
 3. **LLM baseline.** A separate model (Sonnet) got the same question and reading but only the table definitions, as an analyst pasting DDL into a chat would. Its answers are in `baseline-llm-ddl.json`.
 
@@ -37,3 +37,5 @@ What the held-out misses show, left for v1.1 so the held-out set stays clean:
 ## Held-out verdicts (FEC)
 
 `samples/fec-2024/expected.yml` was committed before the engine ran on the FEC files. First run: 4/5. The miss (committees per candidate) came from counting committees with no candidate at all (about 60%, mostly PACs) as failed matches. Empty keys now mean "not linked" and get their own note; after that general fix, 5/5.
+
+Since the adversarial review (2026-12-13), q2 ("How many committees does each candidate have?") reads *partly*, and the label says *answerable*. The label stays as written. Committees and candidates connect two ways in these files: the committee's own CAND_ID (8,195 committees match) and the candidate's principal campaign committee, CAND_PCC = CMTE_ID (7,540). Those give different counts, and the question doesn't say which it means. My read is that the tool is right and this is the kind of thing it exists to catch. So the FEC held-out score is 4/5 by the label.
