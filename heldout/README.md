@@ -92,6 +92,20 @@ same disagreement: a question whose whole point is a breakdown the data doesn't 
 driver", "rating by age group"). The rule says *partly*; the blind labeller said *not answerable*
 both times, even though its definitions said *partly*. That's a product decision, left for Joel.
 
+## Ask instead of guessing (2026-11-14)
+
+When the draft isn't sure about a part of the reading, the app now asks up to three multiple-choice questions instead: what to count, what to break it out by, and which column a filter means. Every option shows real sample values. An answer edits the draft, and nothing gets a verdict until it's confirmed. `npx tsx scripts/clarify-accuracy.ts` writes `CLARIFY.md`. A stand-in for the person picks the option that matches the confirmed reading if one is offered. If none is, that part stays as drafted, which counts as wrong.
+
+| Set | Right, draft as is | Right after answering | Questions per reading | Right answer offered |
+|---|---|---|---|---|
+| Batch 2, the 20 unseen questions, **first measurement** | 6/20 | 15/20 | 1.5 | 24/30 |
+| Batch 2, after the fixes below | 6/20 | **19/20** | 1.4 | 26/28 |
+| Batch 1 (never used to build this) | 17/24 | 18/24 | 1.2 | 25/29 |
+| The bundled samples (never used to build this) | 10/15 | 11/15 | 1.1 | 8/17 |
+
+Read batch 2's 19/20 as optimistic. The design started from its 14 misses, as asked, and the fixes after the first measurement came from its last five (Pagila): the counted thing named by a verb ("gets rented"), a bare count with no "how many", date columns ranked by the tables the question names, the draft's stray "June" filter surviving a date answer, and "not in these tables" for an average nothing matches. On the two sets never looked at, it gains one reading each, and on the samples the right option was there for only 8 of 17 questions. So: a big help where the draft goes wrong in the ways batch 2 did, and a small one elsewhere so far.
+
+(The scorer here compares dates as dates, so `2022/1/1` = `2022-01-01`. That's why batch 1's draft-as-is number is 17/24 here and 15/24 in RESULTS.md.)
 ## After the adversarial review (2026-12-13)
 
 A fresh reviewer, working from the PRD and the code rather than from these notes, found that a right verdict could ride on a wrong path, and that the scorer only checked the verdict word. What changed, and what each did to these sets:

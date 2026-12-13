@@ -114,6 +114,24 @@ test('the plain national question finds Connecticut on its own, and the draft na
   expect(errors).toEqual([]);
 });
 
+test('when the draft is unsure it asks, with real values, and the answer fills the reading', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: /US counties/ }).click();
+  await expect(page.getByRole('tab')).toHaveCount(5);
+  await page.getByRole('textbox', { name: 'Question 5' }).fill('How many births were there in each state in 2023?');
+  await page.getByRole('button', { name: 'Draft the reading' }).click();
+  const ask = page.getByRole('group', { name: /What does .state. mean here\?/ });
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText('Values like');
+  await ask.getByText('state_population_2023.NAME').click();
+  await expect(ask.getByRole('radio', { checked: true })).toHaveCount(1);
+  await shot(page, 'ask');
+  await page.getByRole('button', { name: 'Confirm this reading' }).last().click();
+  await expect(page.getByRole('tab', { name: /Q5/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('your own question: draft, confirm, verdict', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');

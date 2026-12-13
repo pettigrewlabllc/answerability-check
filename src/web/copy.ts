@@ -56,6 +56,11 @@ export const copy = {
   readHeading: '3. Check how each question was read',
   readHelp: 'This is the tool’s reading of your question: what it counts, which tables it touches, and at what level. Fix anything that’s wrong. Nothing gets a verdict until you confirm it.',
   draftedByRules: 'Drafted by matching words to table and column names. Check it.',
+  clarifyIntro: 'The draft wasn\u2019t sure about these. Pick what you meant and the reading below updates. Nothing gets a verdict until you confirm it.',
+  clarifyMeasure: 'What should this count?',
+  clarifyGrain: (about: string) => `What does \u201c${about}\u201d mean here?`,
+  clarifyFilter: (about: string) => `Which column should \u201c${about}\u201d filter on?`,
+  clarifySamples: (vals: string[]) => `Values like ${vals.join(', ')}`,
   unusedWords: (words: string[]) =>
     `These words from your question aren\u2019t in the reading: ${words.join(', ')}. If they matter, add them before you confirm, or the verdict answers a smaller question.`,
   draftedByModel: 'Gemini drafted this reading. Check every part before you confirm it.',

@@ -4,6 +4,7 @@ import { toYaml, type AnalysedQuestion } from '../core/report';
 import { Evidence } from './components/Evidence';
 import { Graph } from './components/Graph';
 import { MappingEditor } from './components/MappingEditor';
+import { Clarify, type Ask } from './components/Clarify';
 import { VerdictCard } from './components/VerdictCard';
 import { copy } from './copy';
 import { draftAll, loadSample, loadUserInput, runVerdicts, type Loaded, type SampleId } from './session';
@@ -50,6 +51,7 @@ export function App() {
     }
   };
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const [asks, setAsks] = useState<Record<string, Ask>>({});
   const noteFor = (id: string, note: string) => setDraftNotes((n) => ({ ...n, [id]: note }));
   const [selectedLink, setSelectedLink] = useState<string | undefined>();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -123,7 +125,13 @@ export function App() {
       if (!loaded) return;
       const qs = questions.filter((q) => q.text.trim()).map((q) => ({ id: q.id, text: q.text.trim(), mapping: q.mapping }));
       setDraftNotes({});
-      await recompute(loaded, await draftAll(loaded, qs, geminiKey.trim() || undefined, noteFor));
+      const found: Record<string, Ask> = {};
+      const drafted = await draftAll(loaded, qs, geminiKey.trim() || undefined, noteFor, (id, cq) => {
+        found[id] = { base: undefined as never, qs: cq, chosen: {} };
+      });
+      for (const d of drafted) if (found[d.id] && d.mapping) found[d.id].base = d.mapping;
+      setAsks((a) => ({ ...a, ...found }));
+      await recompute(loaded, drafted);
     });
 
   const editMapping = (i: number, m: Mapping) => setQuestions((qs) => qs.map((q, j) => (j === i ? { ...q, mapping: m, verdict: undefined } : q)));
@@ -382,6 +390,15 @@ export function App() {
                 q.mapping && (
                   <div key={q.id}>
                     <p className="mb-1 text-sm font-medium">{q.text}</p>
+                    {asks[q.id] && q.mapping.status !== 'confirmed' && (
+                      <Clarify
+                        ask={asks[q.id]}
+                        onChange={(a, m) => {
+                          setAsks((x) => ({ ...x, [q.id]: a }));
+                          editMapping(i, m);
+                        }}
+                      />
+                    )}
                     <MappingEditor mapping={q.mapping} schema={loaded.ws.schema} onChange={(m) => editMapping(i, m)} onConfirm={() => confirm(i)} note={draftNotes[q.id]} />
                   </div>
                 ),

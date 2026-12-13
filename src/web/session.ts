@@ -3,6 +3,7 @@ import { linksFor, verdictsFor } from '../core/analyse';
 import type { Link } from '../core/links';
 import { draftMapping, type Question } from '../core/mapping';
 import { draftWithModel } from '../core/model-draft';
+import { clarifyQuestions, type ClarifyQuestion } from '../core/clarify';
 import { checkRelationships, isSemanticYaml, readSemanticModels, semanticAsDdl, type RelationshipCheck, type SemanticRead } from '../core/semantic';
 import { copy } from './copy';
 import { questionsFromYaml, type AnalysedQuestion } from '../core/report';
@@ -162,7 +163,14 @@ async function loadUserInputNow(files: File[], ddl: string, progress?: Progress)
 }
 
 /** Draft readings for questions that have none: with Gemini when a key is given, else (or on failure) the rules. */
-export async function draftAll(loaded: Loaded, questions: Question[], geminiKey?: string, notes?: (id: string, note: string) => void): Promise<Question[]> {
+export async function draftAll(
+  loaded: Loaded,
+  questions: Question[],
+  geminiKey?: string,
+  notes?: (id: string, note: string) => void,
+  /** multiple-choice questions for the parts of a rule draft it wasn't sure about */
+  asks?: (id: string, qs: ClarifyQuestion[]) => void,
+): Promise<Question[]> {
   const db = await getEngine();
   const data = loaded.tables.length ? db : undefined;
   const complete = geminiKey ? (await import('../engine/gemini')).geminiComplete(geminiKey) : undefined;
@@ -182,7 +190,12 @@ export async function draftAll(loaded: Loaded, questions: Question[], geminiKey?
         notes?.(q.id, copy.modelFailed(e instanceof Error ? e.message.split('\n')[0].slice(0, 120) : String(e)));
       }
     }
-    out.push({ ...q, mapping: await draftMapping(q.text, loaded.ws.schema, loaded.ws.profiles, data) });
+    const mapping = await draftMapping(q.text, loaded.ws.schema, loaded.ws.profiles, data);
+    if (asks) {
+      const qs = await clarifyQuestions(q.text, loaded.ws.schema, loaded.ws.profiles, mapping, data);
+      if (qs.length) asks(q.id, qs);
+    }
+    out.push({ ...q, mapping });
   }
   return out;
 }
