@@ -4,7 +4,7 @@
 
 You type the question. You give it your tables, or just their definitions. It tells you whether those tables can answer it, and if they can't, exactly where it breaks: which join, how many rows fall out, and which ones.
 
-![Same two Census files. Nationally 99.7% of counties join. For Connecticut, 0 of 9 do.](docs/screens/verdict-connecticut-1280.png)
+![Same two Census files. Nationally 99.7% of counties join. For Connecticut, 0 of 9 do.](docs/screens/verdict-connecticut-card.png)
 
 *Same two Census files. Nationally, 99.7% of counties join. Ask about Connecticut and 0 of 9 do, because Connecticut replaced its counties with planning regions in 2022. A normal query runs without an error and quietly gives you nothing for the one state you asked about.*
 
