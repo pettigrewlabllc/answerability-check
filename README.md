@@ -8,6 +8,8 @@ You type the question. You give it your tables, or just their definitions. It te
 
 *Same two Census files. Nationally, 99.7% of counties join. Ask about Connecticut and 0 of 9 do, because Connecticut replaced its counties with planning regions in 2022. A normal query runs without an error and quietly gives you nothing for the one state you asked about.*
 
+**Try it:** [pettigrewlab.com/tools/answerability-check/app](https://www.pettigrewlab.com/tools/answerability-check/app/?sample=counties) runs in your browser with the Census sample already loaded.
+
 ## The problems
 
 **You find out too late.** Someone asks for a number, a team spends weeks building it, and only then does anyone notice the tables were never going to answer it.
@@ -26,11 +28,9 @@ You type the question. You give it your tables, or just their definitions. It te
 
 It's for whoever has been asked to commit to a metric and wants to know it's real first: a data lead before planning, an analyst inheriting someone else's tables, a student merging two public files the night before it's due. Files are read in your browser. Nothing leaves your machine.
 
-**Try it:** [pettigrewlab.com/tools/answerability-check/app](https://www.pettigrewlab.com/tools/answerability-check/app/?sample=counties) runs in your browser, with the Census sample loaded. Nothing you load is uploaded.
-
 ## How it works
 
-1. **Load** CSV, Excel, Parquet or JSON files, paste `CREATE TABLE` statements (Postgres, ANSI, Snowflake and BigQuery types), or both. Files are read in your browser. Nothing leaves your machine. The CLI can also read straight from Postgres, MySQL, SQLite or a DuckDB file.
+1. **Load** CSV, Excel, Parquet or JSON files, paste `CREATE TABLE` statements (Postgres, ANSI, Snowflake and BigQuery types), or both. The CLI can also read straight from Postgres, MySQL, SQLite or a DuckDB file.
 2. **Ask** up to five questions in plain words.
 3. **Check the reading.** The tool drafts what each question counts, which tables it touches, what it filters on and at what level. You fix it and confirm it. No verdict until you do. Drafting with Gemini is there too, off by default, with your own key (it sends names and a few example labels, never rows).
 4. **Get a verdict** with reasons and the path it took:
@@ -56,7 +56,7 @@ Same files, same join. Connecticut swapped its 8 counties for 9 planning regions
 
 The campaign finance sample is real FEC data for 2023-24: candidates, committees and the official table linking them. Most committees have no candidate at all, which is its own lesson about empty keys.
 
-The device fleet sample (made-up data) shows the PRD's own scenario: telemetry only knows an owner email, the CRM knows organizations, and the helpdesk calls its own IDs `account_id` too. Load it as definitions only and the helpdesk join looks fine. Load the data and it matches 0 rows.
+The device fleet sample (made-up data) is the case we built this around: telemetry only knows an owner email, the CRM knows organizations, and the helpdesk calls its own IDs `account_id` too. Load it as definitions only and the helpdesk join looks fine. Load the data and it matches 0 rows.
 
 ## Run it
 
@@ -164,8 +164,6 @@ src/cli/      the CLI
 samples/      US counties (real Census data), FEC 2024 (real, held out), device fleet (synthetic, seeded)
 fixtures/     15 accuracy cases, blind labels, LLM baseline
 ```
-
-Census data is public domain (U.S. Census Bureau, Population Estimates Program 2023 and 2020 Gazetteer files).
 
 ## Licence and data
 
