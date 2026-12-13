@@ -91,3 +91,14 @@ All three of the remaining verdict misses (two here, and the 2-of-6 FEC set neve
 same disagreement: a question whose whole point is a breakdown the data doesn't have ("trips per
 driver", "rating by age group"). The rule says *partly*; the blind labeller said *not answerable*
 both times, even though its definitions said *partly*. That's a product decision, left for Joel.
+
+## After the adversarial review (2026-12-13)
+
+A fresh reviewer, working from the PRD and the code rather than from these notes, found that a right verdict could ride on a wrong path, and that the scorer only checked the verdict word. What changed, and what each did to these sets:
+
+- **Plain integers that overlap by chance no longer count as keys.** Pagila had 81 "key" links, and 60 were coincidences (`address.address_id = rental.rental_id`). Now it has 25, all real. Cost: Chinook's `support_rep_id → employee_id` was only ever found by overlap, so with data alone it now reads as an attribute match (batch 1 chinook q5). With the schema it's right.
+- **Two routes between the same tables are named.** "Trips start in each borough" had silently used the drop-off zone. Now it uses pickup, because the reading says pickup, and a reading that doesn't say reads *partly* with both routes listed.
+- **Pagila's schema was never read.** The `pg_dump` parser stopped at the first function body, so every "data + schema" run on Pagila used data alone. It now reads 16 tables and 36 foreign keys, with the monthly partitions folded into `payment`.
+- **The scorer now checks the path.** Each hop must be a real foreign key: Pagila's and Chinook's own schemas, and `keys.yml` for MovieLens and taxi. RESULTS.md also shows a flags-only model that never opens a table, so you can see how much the engine adds over the readings.
+
+Now: batch 1 34/36 (34 with a real path; flags-only 31), batch 2 29/30 (28 with a real path; flags-only 28).

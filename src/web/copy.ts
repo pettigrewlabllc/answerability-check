@@ -52,6 +52,8 @@ export const copy = {
   readHeading: '3. Check how each question was read',
   readHelp: 'This is the tool’s reading of your question: what it counts, which tables it touches, and at what level. Fix anything that’s wrong. Nothing gets a verdict until you confirm it.',
   draftedByRules: 'Drafted by matching words to table and column names. Check it.',
+  unusedWords: (words: string[]) =>
+    `These words from your question aren\u2019t in the reading: ${words.join(', ')}. If they matter, add them before you confirm, or the verdict answers a smaller question.`,
   draftedByModel: 'Gemini drafted this reading. Check every part before you confirm it.',
   modelToggle: 'Draft with Gemini instead',
   modelHelp: 'Uses your own Gemini API key. It sends table and column names, plus a few example values from short text columns, to Google. Never your rows, amounts or IDs. The rules still decide every verdict, and you still confirm the reading.',

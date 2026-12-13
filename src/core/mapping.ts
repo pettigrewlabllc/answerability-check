@@ -33,6 +33,8 @@ export interface Filter extends Concept {
 export interface Mapping {
   status: 'draft' | 'confirmed';
   drafted_by: 'rules' | 'person' | 'model';
+  /** words in the question the drafted reading doesn't account for (draft only; not saved) */
+  unused_words?: string[];
   measure: Measure;
   entities: Concept[];
   filters: Filter[];
