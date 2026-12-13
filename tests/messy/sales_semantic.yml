@@ -1,0 +1,26 @@
+# dbt semantic models for sales_report.xlsx (e2e): one join that holds, and one whose "unique"
+# side isn't (customer C001 has two orders).
+semantic_models:
+  - name: orders
+    model: ref('sales_report_orders')
+    entities:
+      - name: order_id
+        type: primary
+      - name: customer
+        type: foreign
+        expr: customer_id
+  - name: customers
+    model: ref('sales_report_customer_list')
+    entities:
+      - name: customer
+        type: primary
+        expr: customer_id
+      - name: latest_order_customer
+        type: foreign
+        expr: customer_id
+  - name: latest_orders
+    model: ref('sales_report_orders')
+    entities:
+      - name: latest_order_customer
+        type: unique
+        expr: customer_id
