@@ -132,6 +132,7 @@ async function main() {
       }
     }
     q.mapping = await draftMapping(q.text, ws.schema, ws.profiles, tables.length ? db : undefined);
+    if (q.mapping.unused_words?.length) console.error(`${q.id}: these words aren't in the drafted reading: ${q.mapping.unused_words.join(', ')}`);
   }
   const links = await linksFor(ws, db);
   const analysed = await verdictsFor(ws, questions, links, db);

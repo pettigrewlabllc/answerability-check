@@ -371,3 +371,16 @@ describe('two ways to join the same tables (adversarial review, 2026-12-13)', ()
     expect(tripCol(byColumn)).toBe('DOLocationID');
   });
 });
+
+describe('words the draft leaves out (adversarial review, 2026-12-13)', () => {
+  it('names them, and reads a two-letter code typed in capitals', async () => {
+    const ws = await tables({
+      county_population: `SELECT * FROM (VALUES ('Connecticut','CT','Capitol', 10),('Texas','TX','Travis', 20)) t(STNAME, ST, CTYNAME, POPESTIMATE2023)`,
+    });
+    const a = await draftMapping('What is the population density of each Connecticut county?', ws.schema, ws.profiles, db);
+    expect(a.unused_words).toEqual(['density']);
+    const b = await draftMapping('What is the total population of each county in CT?', ws.schema, ws.profiles, db);
+    expect(b.filters.map((f) => f.value)).toContain('CT');
+    expect(b.unused_words).toBeUndefined();
+  });
+});
