@@ -1,5 +1,5 @@
 // The verdict: deterministic rules over a confirmed mapping and the link evidence (spec §5.3, §13).
-import { CLASS_RANK, directedClass, measureLink, sideLabel, THRESHOLDS, type DirectedClass, type Link, type Thresholds } from './links.js';
+import { CLASS_RANK, directedClass, measureLink, nameTokens, sideLabel, THRESHOLDS, type DirectedClass, type Link, type Thresholds } from './links.js';
 import { bindingColumn, bindingTable, requiredTables, type Filter, type Mapping } from './mapping.js';
 import { keyColumn, nearestColumns, type HintContext } from './hints.js';
 import { qi, ql, type QueryRunner } from './runner.js';
@@ -27,7 +27,8 @@ export type ReasonCode =
   | 'PATH_OK'
   | 'DROPS_ROWS'
   | 'NATURAL_KEY'
-  | 'NULL_KEYS';
+  | 'NULL_KEYS'
+  | 'AMBIGUOUS_JOIN';
 
 export interface Reason {
   code: ReasonCode;
@@ -162,8 +163,33 @@ export async function computeVerdict(
   const required = requiredTables(m);
   const root = bindingTable(m.measure.status === 'bound' ? m.measure.binding : undefined) ?? required[0];
   const path: Hop[] = [];
+  // Two tables that connect more than one way (pickup zone and dropoff zone): if the reading names one of
+  // the columns, use that link and drop the others; if it doesn't, the question is ambiguous.
+  const named = new Set([m.measure, ...m.entities, ...m.filters, ...m.grain].map((c) => (c.status === 'bound' ? c.binding?.toLowerCase() : undefined)).filter(Boolean) as string[]);
+  const usable = (l: Link) => ['key', 'declared', 'weak'].includes(l.class_from_a.cls) || ['key', 'declared', 'weak'].includes(l.class_from_b.cls);
+  const pairOf = (l: Link) => [l.a.table, l.b.table].sort().join('\u0000');
+  const sideNamed = (l: Link) => [l.a, l.b].some((sd) => sd.columns.some((c) => named.has(`${sd.table}.${c}`.toLowerCase())));
+  const groups = new Map<string, Link[]>();
+  for (const l of links.filter(usable)) groups.set(pairOf(l), [...(groups.get(pairOf(l)) ?? []), l]);
+  // An ID link beats matching on attributes (an address, a postcode): those only compete with each other.
+  for (const [k, g] of groups) if (g.some((l) => !l.attribute)) groups.set(k, g.filter((l) => !l.attribute));
+  // The reading's own words can pick too: "dropoff borough" means DOLocationID, "billing country" billing_country.
+  const ROUTE_WORDS: Record<string, string> = { pu: 'pickup', do: 'dropoff', orig: 'origin', dest: 'destination', src: 'source', dst: 'destination', bill: 'billing', ship: 'shipping' };
+  const conceptWords = new Set(
+    [m.measure, ...m.entities, ...m.filters, ...m.grain].flatMap((c) => c.concept.toLowerCase().split(/[^a-z0-9]+/)).flatMap((w) => [w, w.replace(/s$/, '')]).filter((w) => w.length >= 3),
+  );
+  const routeTokens = (l: Link) => [l.a, l.b].flatMap((sd) => sd.columns.flatMap((c) => nameTokens(c))).map((t) => ROUTE_WORDS[t] ?? t);
+  const dropped = new Set<string>();
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const common = g.map(routeTokens).reduce((acc, ts) => acc.filter((t) => ts.includes(t)));
+    const wordsPick = g.filter((l) => routeTokens(l).some((t) => !common.includes(t) && conceptWords.has(t)));
+    const chosen = g.filter(sideNamed).length ? g.filter(sideNamed) : wordsPick;
+    if (chosen.length) for (const l of g) if (!chosen.includes(l)) dropped.add(l.id);
+  }
+  const pathLinks = links.filter((l) => !dropped.has(l.id));
   if (root) {
-    const best = shortestPaths(root, edges(links));
+    const best = shortestPaths(root, edges(pathLinks));
     const used = new Map<string, { e: Edge; depth: number }>();
     for (const target of required) {
       if (target === root) continue;
@@ -269,6 +295,20 @@ export async function computeVerdict(
     }
   }
 
+  for (const h of path) {
+    const l = links.find((x) => x.id === h.link);
+    if (!l || dropped.has(l.id)) continue;
+    const others = (groups.get(pairOf(l)) ?? []).filter((x) => x.id !== l.id && !dropped.has(x.id));
+    if (!others.length) continue;
+    const routes = [l, ...others].map((x) => `${sideLabel(x.a)} = ${sideLabel(x.b)}`);
+    reasons.push({
+      code: 'AMBIGUOUS_JOIN',
+      outcome: 'partly',
+      link: l.id,
+      detail: `${h.from} and ${h.to} connect ${others.length === 1 ? 'two' : others.length + 1} ways: ${routes.join('; ')}. They can give different answers, and the reading doesn't say which one you mean.`,
+      fix: `Add the column you mean under Involves (for example ${sideLabel(others[0].a.table === h.from ? others[0].a : others[0].b)}), and the check uses that join.`,
+    });
+  }
   let outcome: Outcome = 'answerable';
   for (const r of reasons) {
     if (r.outcome === 'info') continue;

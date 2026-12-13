@@ -335,3 +335,37 @@ describe('coincidental integers (adversarial review, 2026-12-13)', () => {
     expect(pairs.filter((p) => /length|rental_duration|active|language_id/.test(p))).toEqual([]);
   });
 });
+
+describe('two ways to join the same tables (adversarial review, 2026-12-13)', () => {
+  const read = (concept: string, extra: { concept: string; status: 'bound'; binding: string }[] = []) => ({
+    id: 'q',
+    text: concept,
+    mapping: {
+      status: 'confirmed' as const,
+      drafted_by: 'person' as const,
+      measure: { concept: 'trips', status: 'bound' as const, binding: 'trips.trip_id', kind: 'count' as const },
+      entities: extra,
+      filters: [],
+      grain: [{ concept, status: 'bound' as const, binding: 'zones.Borough' }],
+    },
+  });
+  it('says so and caps at partly, unless the reading picks one by its words or a column', async () => {
+    const r = await nodeRunner();
+    await r.run(`CREATE TABLE zones AS SELECT CAST(i AS VARCHAR) AS LocationID, 'B' || (i % 5) AS Borough FROM range(1, 51) t(i)`);
+    await r.run(`CREATE TABLE trips AS SELECT CAST(i AS VARCHAR) AS trip_id, CAST(1 + i % 50 AS VARCHAR) AS PULocationID, CAST(1 + (i * 7) % 50 AS VARCHAR) AS DOLocationID FROM range(1, 1001) t(i)`);
+    const ws = await buildWorkspace(r, ['zones', 'trips']);
+    const links = await linksFor(ws, r);
+    const [vague, pickup, byColumn] = await verdictsFor(ws, [read('borough'), read('pickup borough'), read('borough', [{ concept: 'drop-off', status: 'bound', binding: 'trips.DOLocationID' }])], links, r);
+    r.close();
+    expect(vague.verdict!.outcome).toBe('partly');
+    expect(vague.verdict!.reasons.find((x) => x.code === 'AMBIGUOUS_JOIN')!.detail).toContain('connect two ways');
+    expect(pickup.verdict!.outcome).toBe('answerable');
+    const tripCol = (q: typeof pickup) => {
+      const l = links.find((x) => x.id === q.verdict!.path[0].link)!;
+      return (l.a.table === 'trips' ? l.a : l.b).columns[0];
+    };
+    expect(tripCol(pickup)).toBe('PULocationID');
+    expect(byColumn.verdict!.outcome).toBe('answerable');
+    expect(tripCol(byColumn)).toBe('DOLocationID');
+  });
+});

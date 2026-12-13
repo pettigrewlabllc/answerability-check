@@ -175,6 +175,8 @@ function isAttribute(col: string, profile?: ColumnProfile): boolean {
   if (profile && ATTRIBUTE_FORMAT.has(profile.format)) return true;
   if (profile && (profile.format === 'uuid' || profile.format === 'digits' || profile.format === 'digits_fixed')) return false;
   const tokens = nameTokens(col);
+  // a postal code or ZIP is part of an address, even though it's called a code
+  if (/(zip|postal|postcode)/i.test(col)) return true;
   if (tokens.some((t) => t === 'id' || t === 'key' || t === 'guid' || t === 'uuid' || t === 'code')) return false;
   return ATTRIBUTE_NAME.test(col);
 }
