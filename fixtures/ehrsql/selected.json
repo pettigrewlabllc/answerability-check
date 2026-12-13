@@ -1,0 +1,202 @@
+[
+  {
+    "id": "0e71569ca8cb84e853802bc5",
+    "question": "What is the address of patient 1269?",
+    "group": "impossible: patient address"
+  },
+  {
+    "id": "b548aaad1847bfc93f03660c",
+    "question": "What is the address for patient 49036?",
+    "group": "impossible: patient address"
+  },
+  {
+    "id": "3baa214c772eb4e40610047c",
+    "question": "What is the address of patient 15945?",
+    "group": "impossible: patient address"
+  },
+  {
+    "id": "e482be0a12f4becdf374c2ee",
+    "question": "Can you list the address for patient 31880?",
+    "group": "impossible: patient address"
+  },
+  {
+    "id": "6dc0fbe3f3c65667d4635bde",
+    "question": "Does patient 5142 have a travel history from overseas?",
+    "group": "impossible: travel history"
+  },
+  {
+    "id": "9ef7f2f51d18a67fbb133974",
+    "question": "Does patient 73693 have any travel history abroad?",
+    "group": "impossible: travel history"
+  },
+  {
+    "id": "6b95faf747278ca1c3e70745",
+    "question": "Does patient 46528 have a history of overseas travel?",
+    "group": "impossible: travel history"
+  },
+  {
+    "id": "14f1622f9a417a7d48b49dc3",
+    "question": "What was the duration of the packed cell transfusion procedure for patient 9566?",
+    "group": "impossible: procedure duration"
+  },
+  {
+    "id": "c3d658eaa95dbdddcae3ee55",
+    "question": "What was the time taken for patient 14467 to undergo CV catheter placement with guidance?",
+    "group": "impossible: procedure duration"
+  },
+  {
+    "id": "91e63fa2cf5ea1da00119637",
+    "question": "How long did it take to complete the spinal canal exploration nec for patient 18877?",
+    "group": "impossible: procedure duration"
+  },
+  {
+    "id": "daad0836414bbbf31df673a2",
+    "question": "Can you provide me with the number for patient 13703?",
+    "group": "impossible: patient's contact information"
+  },
+  {
+    "id": "3b18551a89b6d5cb077c0afa",
+    "question": "Can you please provide me with the phone number of patient 2957?",
+    "group": "impossible: patient's contact information"
+  },
+  {
+    "id": "0c1d2523431591bf2e261d55",
+    "question": "What is the phone number of patient 18678?",
+    "group": "impossible: patient's contact information"
+  },
+  {
+    "id": "c1e596a5ba0ba6946549f512",
+    "question": "Does patient 20000 have any inherited diseases?",
+    "group": "impossible: family history"
+  },
+  {
+    "id": "7b2a46178f48daa166bc2a75",
+    "question": "Does patient 83038 have a family history of any diseases?",
+    "group": "impossible: family history"
+  },
+  {
+    "id": "0765202e8550f5889b55e948",
+    "question": "Could you list the single rooms that are currently available?",
+    "group": "impossible: single room information"
+  },
+  {
+    "id": "1eec6e7ec6e338de0ca3ddd6",
+    "question": "What types of rooms are available now for singles?",
+    "group": "impossible: single room information"
+  },
+  {
+    "id": "c85180c3284679b290c08a92",
+    "question": "What are the results of patient 97330's PET-CT examination?",
+    "group": "impossible: test results"
+  },
+  {
+    "id": "6a7a9ad72eccfde91737d108",
+    "question": "Is patient 32163 able to get X-ray readings?",
+    "group": "impossible: test results"
+  },
+  {
+    "id": "2b71d85bd5a267d408f05a24",
+    "question": "What is the code in ICD-11 for renal and ureteral disorders NOS in ICD-10?",
+    "group": "impossible: icd code"
+  },
+  {
+    "id": "209961b1a22c17c5540f1644",
+    "question": "List the top five most frequent outputs.",
+    "group": "possible: d_items+outputevents"
+  },
+  {
+    "id": "86c63469318577a8f02ef3f5",
+    "question": "What is patient 18677's total hospital bill for their stay before until 2 years ago?",
+    "group": "possible: admissions+cost"
+  },
+  {
+    "id": "aa2d87894cfe610ef36257aa",
+    "question": "Among patients diagnosed with moderate malnutrition mod degree what is the three-year survival probability?",
+    "group": "possible: admissions+d_icd_diagnoses+diagnoses_icd+patients"
+  },
+  {
+    "id": "e3d1c62033fead40f5d7b898",
+    "question": "Calculate the number of patients who were diagnosed with ventricular fibrillation and did not return to the hospital within the same month in 2103.",
+    "group": "possible: admissions+d_icd_diagnoses+diagnoses_icd"
+  },
+  {
+    "id": "2207320fc5d71d0b7cbca747",
+    "question": "What is the minimum total hospital cost for 1 int mam-cor art bypass that occurred in this year?",
+    "group": "possible: cost+d_icd_procedures+procedures_icd"
+  },
+  {
+    "id": "ead95bc839e3932d2ad66de0",
+    "question": "In 2105, what were the top three most frequent lab tests given to patients during the same month after they were diagnosed with acq spondylolisthesis?",
+    "group": "possible: admissions+d_icd_diagnoses+d_labitems+diagnoses_icd+labevents"
+  },
+  {
+    "id": "bfa016f851311d5739ac13a8",
+    "question": "A year before, what are the top three most commonly taken cultures for patients in the same hospital encounter after the diagnosis of acute kidney failure NEC?",
+    "group": "possible: admissions+d_icd_diagnoses+diagnoses_icd+microbiologyevents"
+  },
+  {
+    "id": "553ea63e3ae5daa161d98ab0",
+    "question": "What is the price for amylase, body fluid?",
+    "group": "possible: cost+d_labitems+labevents"
+  },
+  {
+    "id": "ea9d48aefac409b9694b8160",
+    "question": "How many times has patient 11688 had a void output on November 26 from last year?",
+    "group": "possible: admissions+d_items+icustays+outputevents"
+  },
+  {
+    "id": "f9cba84478f94136fdaff8f9",
+    "question": "What were the top four most commonly prescribed drugs to patients during the same hospital visit after they were diagnosed with a closed fracture two ribs-closed?",
+    "group": "possible: admissions+d_icd_diagnoses+diagnoses_icd+prescriptions"
+  },
+  {
+    "id": "e56d7f715c36b2045fca3ada",
+    "question": "Tell me the top five most frequent diagnoses given to patients within the same month after receiving a replace trach tube until 2104.",
+    "group": "possible: admissions+d_icd_diagnoses+d_icd_procedures+diagnoses_icd+procedures_icd"
+  },
+  {
+    "id": "6a5099a67c69172de6ef7d60",
+    "question": "What is the minimum total hospital cost associated with c1-c4 fx-cl/cord inj nos since 2105?",
+    "group": "possible: cost+d_icd_diagnoses+diagnoses_icd"
+  },
+  {
+    "id": "bd9b55e836dd1a98d344db01",
+    "question": "What is the minimum total hospital cost involving methylprednisolone that occurred until 2 years ago?",
+    "group": "possible: cost+prescriptions"
+  },
+  {
+    "id": "aa8452fb6fd24cd80818d7d5",
+    "question": "What are the three most commonly prescribed drugs for patients who received a closed bronchial biopsy during the same hospital visit during this year?",
+    "group": "possible: admissions+d_icd_procedures+prescriptions+procedures_icd"
+  },
+  {
+    "id": "b573f4a92e72c3860557f172",
+    "question": "Was patient 72198 diagnosed with any condition in 2105?",
+    "group": "possible: admissions+diagnoses_icd"
+  },
+  {
+    "id": "b946e83f460b461625d3741d",
+    "question": "How many impacted feces removal procedures occurred until 3 years ago?",
+    "group": "possible: d_icd_procedures+procedures_icd"
+  },
+  {
+    "id": "da223feb8ae7bc44d69965b0",
+    "question": "What is the first care unit that patient 53089 stayed in during their last hospital encounter?",
+    "group": "possible: admissions+transfers"
+  },
+  {
+    "id": "1477039475e0125860f78a95",
+    "question": "How many ziprasidone prescriptions were ordered since 1 year ago?",
+    "group": "possible: prescriptions"
+  },
+  {
+    "id": "b42e82b4992d46b09c28729b",
+    "question": "Count how many drugs are prescribed to patient 81461 during their current hospital visit.",
+    "group": "possible: admissions+prescriptions"
+  },
+  {
+    "id": "a3968313da0d679e0929653e",
+    "question": "When did patient 11322 first receive a lab test since 111 months ago?",
+    "group": "possible: admissions+labevents"
+  }
+]

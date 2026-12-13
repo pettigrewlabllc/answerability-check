@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { linksFor, verdictsFor } from '../src/core/analyse';
+import { sideLabel } from '../src/core/links';
 import { draftMapping } from '../src/core/mapping';
 import { draftWithModel } from '../src/core/model-draft';
 import { geminiComplete } from '../src/engine/gemini';
@@ -14,6 +15,7 @@ import { loadFile } from '../src/core/load';
 import { questionsFromYaml } from '../src/core/report';
 import { fileKind, tableNameFromFile } from '../src/core/runner';
 import { buildWorkspace } from '../src/core/workspace';
+import { parseDdl } from '../src/core/ddl';
 import { nodeRunner } from '../src/engine/node';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -41,7 +43,31 @@ const BATCHES = [
   { name: 'batch 1', q: 'questions.yml', e: 'expected.yml' },
   { name: 'batch 2', q: 'questions-2.yml', e: 'expected-2.yml' },
 ];
-const score: Record<string, { right: number; total: number; draftRight: number; draftTotal: number }> = {};
+const score: Record<string, { right: number; total: number; draftRight: number; draftTotal: number; pathRight: number; nullRight: number }> = {};
+const badPaths: string[] = [];
+const KEYS = parse(readFileSync(join(H, 'keys.yml'), 'utf8')) as Record<string, string[]>;
+/** The real foreign keys of a set, as 'a.x|b.y' both ways round, lower case. */
+function realKeys(set: string, dir: string): Set<string> {
+  const pairs: [string, string][] = [];
+  const ddlFile = join(dir, 'schema.sql');
+  if (existsSync(ddlFile)) {
+    for (const t of parseDdl(readFileSync(ddlFile, 'utf8')).tables) {
+      for (const c of t.columns) if (c.references) pairs.push([`${t.name}.${c.name}`, `${c.references.table}.${c.references.column}`]);
+    }
+  }
+  for (const k of KEYS[set] ?? []) {
+    const [a, b] = k.split('=').map((x) => x.trim());
+    pairs.push([a, b]);
+  }
+  return new Set(pairs.flatMap(([a, b]) => [`${a}|${b}`.toLowerCase(), `${b}|${a}`.toLowerCase()]));
+}
+/** What a model that never opens a table would say: only the reading's not-held and worked-out flags. */
+function nullVerdict(q: { mapping?: import('../src/core/mapping').Mapping }): string {
+  const m = q.mapping!;
+  if (m.measure.status === 'absent') return 'not_answerable';
+  if ([...m.entities, ...m.filters, ...m.grain].some((c) => c.status !== 'bound') || m.measure.status === 'derivable') return 'partly';
+  return 'answerable';
+}
 const draftMisses: string[] = [];
 
 for (const s of sets) {
@@ -68,13 +94,20 @@ for (const s of sets) {
     const ws = await buildWorkspace(db, tables, ddl);
     const links = await linksFor(ws, db);
     for (const { name: batch, expected, questions } of batches) {
-    const tally = (score[batch] ??= { right: 0, total: 0, draftRight: 0, draftTotal: 0 });
+    const tally = (score[batch] ??= { right: 0, total: 0, draftRight: 0, draftTotal: 0, pathRight: 0, nullRight: 0 });
+    const real = realKeys(s, dir);
     const out = await verdictsFor(ws, questions, links, db);
     for (const q of out) {
       const got = q.verdict?.outcome ?? 'none';
       const want = expected[q.id];
       tally.total++;
+      // The path counts as right only if every hop is a real foreign key (no hops is fine).
+      const hops = (q.verdict?.path ?? []).map((h) => links.find((l) => l.id === h.link)!).filter(Boolean);
+      const pathOk = hops.every((l) => real.has(`${l.a.table}.${l.a.columns[0]}|${l.b.table}.${l.b.columns[0]}`.toLowerCase()));
       if (got === want) tally.right++;
+      if (got === want && pathOk) tally.pathRight++;
+      if (nullVerdict(q) === want) tally.nullRight++;
+      if (got === want && !pathOk) badPaths.push(`- ${batch} ${s} (${mode}) ${q.id}: ${hops.map((l) => `${sideLabel(l.a)} = ${sideLabel(l.b)}`).join(' → ')}`);
       const reasons = (q.verdict?.reasons ?? []).map((r) => r.code).join(', ');
       rows.push(`| ${batch} | ${s} | ${mode} | ${q.id} | ${q.text} | ${want} | ${got}${got === want ? '' : ' ✗'} | ${reasons} |`);
     }
@@ -101,11 +134,12 @@ for (const s of sets) {
   db.close();
 }
 
-lines.push('| Batch | Verdicts matching the blind labels | Drafted reading right, no edits |', '|---|---|---|');
-for (const [b, t] of Object.entries(score)) lines.push(`| ${b} | ${t.right}/${t.total} | ${t.draftRight}/${t.draftTotal} |`);
+lines.push('| Batch | Verdicts matching the blind labels | ...and every hop a real foreign key | A model that only reads the reading\'s flags | Drafted reading right, no edits |', '|---|---|---|---|---|');
+for (const [b, t] of Object.entries(score)) lines.push(`| ${b} | ${t.right}/${t.total} | ${t.pathRight}/${t.total} | ${t.nullRight}/${t.total} | ${t.draftRight}/${t.draftTotal} |`);
 lines.push('', 'Batch 1 tuned the drafting rules after its first run; batch 2 was written afterwards and is the clean test.', '');
 lines.push('| Batch | Set | Input | Q | Question | Expected | Tool | Reasons |', '|---|---|---|---|---|---|---|---|', ...rows, '');
+lines.push('## Right verdict, but a hop that is not a real foreign key', '', ...badPaths, '');
 lines.push('## Drafted reading misses (drafted vs confirmed)', '', ...draftMisses, '');
 writeFileSync(join(H, useModel ? 'RESULTS-model.md' : 'RESULTS.md'), lines.join('\n'));
-for (const [b, t] of Object.entries(score)) console.log(`${b}: verdicts ${t.right}/${t.total}, draft ${t.draftRight}/${t.draftTotal}`);
+for (const [b, t] of Object.entries(score)) console.log(`${b}: verdicts ${t.right}/${t.total}, with a real path ${t.pathRight}/${t.total}, flags-only model ${t.nullRight}/${t.total}, draft ${t.draftRight}/${t.draftTotal}`);
 for (const r of rows.filter((r) => r.includes('✗'))) console.log(r);

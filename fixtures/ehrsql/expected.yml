@@ -1,0 +1,41 @@
+# Written before the tool ran on these questions.
+e01: not_answerable   # travel history not in schema
+e02: answerable_unverified   # procedure rows join to dictionary via ICD9_CODE FK
+e03: not_answerable   # no phone number column
+e04: not_answerable   # no ICD-11 or ICD-10 mapping
+e05: not_answerable   # no rooms data
+e06: not_answerable   # "number" means phone, not in schema
+e07: partly   # same-month-after ordering must be derived from two CHARTTIMEs
+e08: answerable_unverified   # cost table has subject, hadm and time
+e09: not_answerable   # procedures have one CHARTTIME, no duration
+e10: not_answerable   # no phone number column
+e11: answerable_unverified   # first lab time is a min over CHARTTIME
+e12: not_answerable   # no address column
+e13: answerable_unverified   # outputs join D_ITEMS on ITEMID
+e14: not_answerable   # family history not in schema
+e15: answerable_unverified   # open admission = null DISCHTIME, joins by HADM_ID
+e16: not_answerable   # no radiology data
+e17: partly   # survival must be derived from DOD and diagnosis CHARTTIME
+e18: answerable_unverified   # COST.EVENT_ID declared FK to DIAGNOSES_ICD
+e19: answerable_unverified   # COST.EVENT_ID FK to LABEVENTS, ITEMID to D_LABITEMS
+e20: answerable_unverified   # COST.EVENT_ID FK to PROCEDURES_ICD
+e21: not_answerable   # no imaging results
+e22: answerable_unverified   # COST.EVENT_ID FK to PRESCRIPTIONS
+e23: not_answerable   # no duration for procedures
+e24: partly   # after-diagnosis ordering must be derived
+e25: answerable_unverified   # all in PRESCRIPTIONS
+e26: not_answerable   # inheritance not in schema
+e27: not_answerable   # no address column
+e28: not_answerable   # no address column
+e29: answerable_unverified   # tables join on HADM_ID, same-visit is just equal HADM_ID
+e30: not_answerable   # no rooms data
+e31: partly   # after-diagnosis ordering must be derived
+e32: partly   # last encounter must be derived from ADMITTIME
+e33: partly   # no-return-in-month must be derived from admissions
+e34: not_answerable   # travel history not in schema
+e35: answerable_unverified   # all in DIAGNOSES_ICD
+e36: not_answerable   # travel history not in schema
+e37: not_answerable   # no address column
+e38: partly   # same-month-after ordering must be derived
+e39: not_answerable   # no duration for procedures
+e40: answerable_unverified   # outputs join D_ITEMS on ITEMID

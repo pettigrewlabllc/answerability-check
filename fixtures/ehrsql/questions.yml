@@ -1,0 +1,435 @@
+questions:
+  - id: e01
+    text: "Does patient 73693 have any travel history abroad?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: travel_history, status: absent, kind: count }
+      entities: []
+      filters: []
+      grain: []
+  - id: e02
+    text: "How many impacted feces removal procedures occurred until 3 years ago?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: procedure, status: bound, binding: PROCEDURES_ICD.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: procedure, status: bound, binding: D_ICD_PROCEDURES.SHORT_TITLE, op: "=", value: "impacted feces removal", applied: true }
+        - { concept: time, status: bound, binding: PROCEDURES_ICD.CHARTTIME, op: "<=", value: "now-3y", applied: true }
+      grain: []
+  - id: e03
+    text: "What is the phone number of patient 18678?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: phone_number, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "18678", applied: true }
+      grain: []
+  - id: e04
+    text: "What is the code in ICD-11 for renal and ureteral disorders NOS in ICD-10?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: icd11_code, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: diagnosis, status: bound, binding: D_ICD_DIAGNOSES.LONG_TITLE, op: "=", value: "renal and ureteral disorders NOS", applied: true }
+      grain: []
+  - id: e05
+    text: "Could you list the single rooms that are currently available?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: room, status: absent, kind: count }
+      entities: []
+      filters:
+        - { concept: single, status: absent }
+      grain: []
+  - id: e06
+    text: "Can you provide me with the number for patient 13703?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: phone_number, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "13703", applied: true }
+      grain: []
+  - id: e07
+    text: "Tell me the top five most frequent diagnoses given to patients within the same month after receiving a replace trach tube until 2104."
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: diagnosis, status: bound, binding: DIAGNOSES_ICD.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: procedure, status: bound, binding: D_ICD_PROCEDURES.SHORT_TITLE, op: "=", value: "replace trach tube", applied: true }
+        - { concept: time, status: bound, binding: DIAGNOSES_ICD.CHARTTIME, op: "<", value: "2104-01-01", applied: true }
+        - { concept: same_month_after, status: derivable, from: "PROCEDURES_ICD.CHARTTIME, DIAGNOSES_ICD.CHARTTIME" }
+      grain:
+        - { concept: diagnosis, status: bound, binding: D_ICD_DIAGNOSES.SHORT_TITLE }
+  - id: e08
+    text: "What is patient 18677's total hospital bill for their stay before until 2 years ago?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: cost, status: bound, binding: COST.COST, kind: sum }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: COST.SUBJECT_ID, op: "=", value: "18677", applied: true }
+        - { concept: time, status: bound, binding: COST.CHARGETIME, op: "<=", value: "now-2y", applied: true }
+      grain: []
+  - id: e09
+    text: "What was the time taken for patient 14467 to undergo CV catheter placement with guidance?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: duration, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PROCEDURES_ICD.SUBJECT_ID, op: "=", value: "14467", applied: true }
+        - { concept: procedure, status: bound, binding: D_ICD_PROCEDURES.LONG_TITLE, op: "=", value: "CV catheter placement with guidance", applied: true }
+      grain: []
+  - id: e10
+    text: "Can you please provide me with the phone number of patient 2957?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: phone_number, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "2957", applied: true }
+      grain: []
+  - id: e11
+    text: "When did patient 11322 first receive a lab test since 111 months ago?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: lab_time, status: bound, binding: LABEVENTS.CHARTTIME, kind: min }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: LABEVENTS.SUBJECT_ID, op: "=", value: "11322", applied: true }
+        - { concept: time, status: bound, binding: LABEVENTS.CHARTTIME, op: ">=", value: "now-111mo", applied: true }
+      grain: []
+  - id: e12
+    text: "What is the address of patient 1269?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: address, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "1269", applied: true }
+      grain: []
+  - id: e13
+    text: "How many times has patient 11688 had a void output on November 26 from last year?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: void_output, status: bound, binding: OUTPUTEVENTS.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: OUTPUTEVENTS.SUBJECT_ID, op: "=", value: "11688", applied: true }
+        - { concept: item, status: bound, binding: D_ITEMS.LABEL, op: "=", value: "void", applied: true }
+        - { concept: date, status: bound, binding: OUTPUTEVENTS.CHARTTIME, op: "=", value: "last year-11-26", applied: true }
+      grain: []
+  - id: e14
+    text: "Does patient 83038 have a family history of any diseases?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: family_history, status: absent, kind: count }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "83038", applied: true }
+      grain: []
+  - id: e15
+    text: "Count how many drugs are prescribed to patient 81461 during their current hospital visit."
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: drug, status: bound, binding: PRESCRIPTIONS.DRUG, kind: count }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PRESCRIPTIONS.SUBJECT_ID, op: "=", value: "81461", applied: true }
+        - { concept: current_visit, status: bound, binding: ADMISSIONS.DISCHTIME, op: "=", value: "NULL", applied: true }
+      grain: []
+  - id: e16
+    text: "Is patient 32163 able to get X-ray readings?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: xray_reading, status: absent, kind: count }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "32163", applied: true }
+      grain: []
+  - id: e17
+    text: "Among patients diagnosed with moderate malnutrition mod degree what is the three-year survival probability?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: survival_probability, status: derivable, from: PATIENTS.DOD, kind: avg }
+      entities: []
+      filters:
+        - { concept: diagnosis, status: bound, binding: D_ICD_DIAGNOSES.SHORT_TITLE, op: "=", value: "moderate malnutrition mod degree", applied: true }
+        - { concept: horizon, status: derivable, from: "PATIENTS.DOD, DIAGNOSES_ICD.CHARTTIME" }
+      grain: []
+  - id: e18
+    text: "What is the minimum total hospital cost associated with c1-c4 fx-cl/cord inj nos since 2105?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: cost, status: bound, binding: COST.COST, kind: min }
+      entities: []
+      filters:
+        - { concept: diagnosis, status: bound, binding: D_ICD_DIAGNOSES.SHORT_TITLE, op: "=", value: "c1-c4 fx-cl/cord inj nos", applied: true }
+        - { concept: event_type, status: bound, binding: COST.EVENT_TYPE, op: "=", value: "diagnoses_icd", applied: true }
+        - { concept: time, status: bound, binding: COST.CHARGETIME, op: ">=", value: "2105-01-01", applied: true }
+      grain: []
+  - id: e19
+    text: "What is the price for amylase, body fluid?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: price, status: bound, binding: COST.COST, kind: min }
+      entities: []
+      filters:
+        - { concept: lab_item, status: bound, binding: D_LABITEMS.LABEL, op: "=", value: "amylase, body fluid", applied: true }
+        - { concept: event_type, status: bound, binding: COST.EVENT_TYPE, op: "=", value: "labevents", applied: true }
+      grain: []
+  - id: e20
+    text: "What is the minimum total hospital cost for 1 int mam-cor art bypass that occurred in this year?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: cost, status: bound, binding: COST.COST, kind: min }
+      entities: []
+      filters:
+        - { concept: procedure, status: bound, binding: D_ICD_PROCEDURES.SHORT_TITLE, op: "=", value: "1 int mam-cor art bypass", applied: true }
+        - { concept: event_type, status: bound, binding: COST.EVENT_TYPE, op: "=", value: "procedures_icd", applied: true }
+        - { concept: time, status: bound, binding: COST.CHARGETIME, op: ">=", value: "start of this year", applied: true }
+      grain: []
+  - id: e21
+    text: "What are the results of patient 97330's PET-CT examination?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: pet_ct_result, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "97330", applied: true }
+      grain: []
+  - id: e22
+    text: "What is the minimum total hospital cost involving methylprednisolone that occurred until 2 years ago?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: cost, status: bound, binding: COST.COST, kind: min }
+      entities: []
+      filters:
+        - { concept: drug, status: bound, binding: PRESCRIPTIONS.DRUG, op: "=", value: "methylprednisolone", applied: true }
+        - { concept: event_type, status: bound, binding: COST.EVENT_TYPE, op: "=", value: "prescriptions", applied: true }
+        - { concept: time, status: bound, binding: COST.CHARGETIME, op: "<=", value: "now-2y", applied: true }
+      grain: []
+  - id: e23
+    text: "What was the duration of the packed cell transfusion procedure for patient 9566?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: duration, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PROCEDURES_ICD.SUBJECT_ID, op: "=", value: "9566", applied: true }
+        - { concept: procedure, status: bound, binding: D_ICD_PROCEDURES.SHORT_TITLE, op: "=", value: "packed cell transfusion", applied: true }
+      grain: []
+  - id: e24
+    text: "A year before, what are the top three most commonly taken cultures for patients in the same hospital encounter after the diagnosis of acute kidney failure NEC?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: culture, status: bound, binding: MICROBIOLOGYEVENTS.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: diagnosis, status: bound, binding: D_ICD_DIAGNOSES.SHORT_TITLE, op: "=", value: "acute kidney failure NEC", applied: true }
+        - { concept: time, status: bound, binding: MICROBIOLOGYEVENTS.CHARTTIME, op: ">=", value: "now-1y", applied: true }
+        - { concept: after_diagnosis, status: derivable, from: "DIAGNOSES_ICD.CHARTTIME, MICROBIOLOGYEVENTS.CHARTTIME" }
+      grain:
+        - { concept: culture, status: bound, binding: MICROBIOLOGYEVENTS.SPEC_TYPE_DESC }
+  - id: e25
+    text: "How many ziprasidone prescriptions were ordered since 1 year ago?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: prescription, status: bound, binding: PRESCRIPTIONS.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: drug, status: bound, binding: PRESCRIPTIONS.DRUG, op: "=", value: "ziprasidone", applied: true }
+        - { concept: time, status: bound, binding: PRESCRIPTIONS.STARTDATE, op: ">=", value: "now-1y", applied: true }
+      grain: []
+  - id: e26
+    text: "Does patient 20000 have any inherited diseases?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: inherited_disease, status: absent, kind: count }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "20000", applied: true }
+      grain: []
+  - id: e27
+    text: "What is the address of patient 15945?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: address, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "15945", applied: true }
+      grain: []
+  - id: e28
+    text: "What is the address for patient 49036?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: address, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "49036", applied: true }
+      grain: []
+  - id: e29
+    text: "What are the three most commonly prescribed drugs for patients who received a closed bronchial biopsy during the same hospital visit during this year?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: prescription, status: bound, binding: PRESCRIPTIONS.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: procedure, status: bound, binding: D_ICD_PROCEDURES.SHORT_TITLE, op: "=", value: "closed bronchial biopsy", applied: true }
+        - { concept: time, status: bound, binding: PROCEDURES_ICD.CHARTTIME, op: ">=", value: "start of this year", applied: true }
+      grain:
+        - { concept: drug, status: bound, binding: PRESCRIPTIONS.DRUG }
+  - id: e30
+    text: "What types of rooms are available now for singles?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: room, status: absent, kind: count }
+      entities: []
+      filters:
+        - { concept: single, status: absent }
+      grain: []
+  - id: e31
+    text: "What were the top four most commonly prescribed drugs to patients during the same hospital visit after they were diagnosed with a closed fracture two ribs-closed?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: prescription, status: bound, binding: PRESCRIPTIONS.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: diagnosis, status: bound, binding: D_ICD_DIAGNOSES.SHORT_TITLE, op: "=", value: "closed fracture two ribs-closed", applied: true }
+        - { concept: after_diagnosis, status: derivable, from: "DIAGNOSES_ICD.CHARTTIME, PRESCRIPTIONS.STARTDATE" }
+      grain:
+        - { concept: drug, status: bound, binding: PRESCRIPTIONS.DRUG }
+  - id: e32
+    text: "What is the first care unit that patient 53089 stayed in during their last hospital encounter?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: first_care_unit, status: bound, binding: ICUSTAYS.FIRST_CAREUNIT, kind: min }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: ICUSTAYS.SUBJECT_ID, op: "=", value: "53089", applied: true }
+        - { concept: last_admission, status: derivable, from: "ADMISSIONS.ADMITTIME" }
+      grain: []
+  - id: e33
+    text: "Calculate the number of patients who were diagnosed with ventricular fibrillation and did not return to the hospital within the same month in 2103."
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: patient, status: bound, binding: ADMISSIONS.SUBJECT_ID, kind: count_distinct }
+      entities: []
+      filters:
+        - { concept: diagnosis, status: bound, binding: D_ICD_DIAGNOSES.SHORT_TITLE, op: "=", value: "ventricular fibrillation", applied: true }
+        - { concept: time, status: bound, binding: DIAGNOSES_ICD.CHARTTIME, op: ">=", value: "2103-01-01", applied: true }
+        - { concept: no_return_same_month, status: derivable, from: "ADMISSIONS.ADMITTIME" }
+      grain: []
+  - id: e34
+    text: "Does patient 46528 have a history of overseas travel?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: travel_history, status: absent, kind: count }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "46528", applied: true }
+      grain: []
+  - id: e35
+    text: "Was patient 72198 diagnosed with any condition in 2105?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: diagnosis, status: bound, binding: DIAGNOSES_ICD.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: DIAGNOSES_ICD.SUBJECT_ID, op: "=", value: "72198", applied: true }
+        - { concept: time, status: bound, binding: DIAGNOSES_ICD.CHARTTIME, op: ">=", value: "2105-01-01", applied: true }
+      grain: []
+  - id: e36
+    text: "Does patient 5142 have a travel history from overseas?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: travel_history, status: absent, kind: count }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "5142", applied: true }
+      grain: []
+  - id: e37
+    text: "Can you list the address for patient 31880?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: address, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PATIENTS.SUBJECT_ID, op: "=", value: "31880", applied: true }
+      grain: []
+  - id: e38
+    text: "In 2105, what were the top three most frequent lab tests given to patients during the same month after they were diagnosed with acq spondylolisthesis?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: lab_test, status: bound, binding: LABEVENTS.ROW_ID, kind: count }
+      entities: []
+      filters:
+        - { concept: diagnosis, status: bound, binding: D_ICD_DIAGNOSES.SHORT_TITLE, op: "=", value: "acq spondylolisthesis", applied: true }
+        - { concept: time, status: bound, binding: LABEVENTS.CHARTTIME, op: ">=", value: "2105-01-01", applied: true }
+        - { concept: same_month_after, status: derivable, from: "DIAGNOSES_ICD.CHARTTIME, LABEVENTS.CHARTTIME" }
+      grain:
+        - { concept: lab_test, status: bound, binding: D_LABITEMS.LABEL }
+  - id: e39
+    text: "How long did it take to complete the spinal canal exploration nec for patient 18877?"
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: duration, status: absent, kind: max }
+      entities: []
+      filters:
+        - { concept: patient, status: bound, binding: PROCEDURES_ICD.SUBJECT_ID, op: "=", value: "18877", applied: true }
+        - { concept: procedure, status: bound, binding: D_ICD_PROCEDURES.SHORT_TITLE, op: "=", value: "spinal canal exploration nec", applied: true }
+      grain: []
+  - id: e40
+    text: "List the top five most frequent outputs."
+    mapping:
+      status: confirmed
+      drafted_by: person
+      measure: { concept: output, status: bound, binding: OUTPUTEVENTS.ROW_ID, kind: count }
+      entities: []
+      filters: []
+      grain:
+        - { concept: output, status: bound, binding: D_ITEMS.LABEL }

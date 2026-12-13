@@ -7,4 +7,4 @@ out*.yml
 test-results
 playwright-report
 
-heldout/data/
+heldout/data

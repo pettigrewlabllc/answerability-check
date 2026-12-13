@@ -129,7 +129,9 @@ function normName(name: string): string {
   return nameTokens(name).join('_');
 }
 
-const GENERIC = new Set(['id', 'key', 'code', 'number', 'name', 'uuid', 'guid']);
+// Names every table can have for its own rows. Two tables sharing one isn't a link unless it's declared:
+// MIMIC gives every table a ROW_ID primary key, and pairing them made 136 false links.
+const GENERIC = new Set(['id', 'key', 'code', 'number', 'name', 'uuid', 'guid', 'row_id', 'rowid', 'row_num', 'row_number', 'pk', 'serial', 'record_id', 'sequence', 'seq']);
 
 /** Do two column names refer to the same thing? Handles account_id vs accounts.id. */
 export function namesMatch(ta: string, ca: string, tb: string, cb: string): boolean {
@@ -148,6 +150,24 @@ export function namesMatch(ta: string, ca: string, tb: string, cb: string): bool
   return prefixed(a, b, tA) || prefixed(b, a, tB) || role(a, b) || role(b, a);
 }
 
+/** Do two names share a word that means something (not id/key/no), or does one name the other's table? */
+const WEAK_TOKENS = new Set(['id', 'key', 'code', 'no', 'num', 'number', 'nbr', 'nr', 'pk', 'fk', 'ref']);
+function namesRelated(ta: string, ca: string, tb: string, cb: string): boolean {
+  // at least one side has to look like an id: rental_duration and rental_id share a word, not a meaning
+  if (![ca, cb].some((c) => nameTokens(c).some((t) => WEAK_TOKENS.has(t)))) return false;
+  const a = nameTokens(ca).filter((t) => !WEAK_TOKENS.has(t));
+  const b = nameTokens(cb).filter((t) => !WEAK_TOKENS.has(t));
+  const idish = (c: string) => nameTokens(c).some((t) => WEAK_TOKENS.has(t));
+  if (idish(ca) && idish(cb) && a.some((t) => b.includes(t))) return true;
+  // customer.address_id -> address.address_id: one column names the other table, and the other is that table's own id
+  const tA = nameTokens(ta);
+  const tB = nameTokens(tb);
+  const ownId = (toks: string[], table: string[]) => toks.every((t) => WEAK_TOKENS.has(t) || table.includes(t));
+  return (idish(cb) && b.some((t) => tA.includes(t)) && ownId(nameTokens(ca), tA)) || (idish(ca) && a.some((t) => tB.includes(t)) && ownId(nameTokens(cb), tB));
+}
+/** Whole numbers with no leading zeros: counts, years, flags and auto-increment ids. Zero-padded codes (FIPS 01) aren't. */
+const plainInt = (p: ColumnProfile) => (p.format === 'digits' || p.format === 'digits_fixed') && p.inferredType === 'int';
+
 // ---------- attribute vs key ----------
 
 const ATTRIBUTE_NAME = /(e?mail|phone|mobile|name|address|street|city|zip|postcode|postal|first|last|surname|dob|birth)/i;
@@ -157,6 +177,8 @@ function isAttribute(col: string, profile?: ColumnProfile): boolean {
   if (profile && ATTRIBUTE_FORMAT.has(profile.format)) return true;
   if (profile && (profile.format === 'uuid' || profile.format === 'digits' || profile.format === 'digits_fixed')) return false;
   const tokens = nameTokens(col);
+  // a postal code or ZIP is part of an address, even though it's called a code
+  if (/(zip|postal|postcode)/i.test(col)) return true;
   if (tokens.some((t) => t === 'id' || t === 'key' || t === 'guid' || t === 'uuid' || t === 'code')) return false;
   return ATTRIBUTE_NAME.test(col);
 }
@@ -256,9 +278,14 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
           if (!declared && categorical(pa) && categorical(pb)) continue;
           // With definitions only, two email (or phone) columns are an attribute match even if named differently.
           const sameAttr = !pa && !pb && !!attrKind(ca.name) && attrKind(ca.name) === attrKind(cb.name);
-          const nameMatch = sameAttr || (namesMatch(A.name, ca.name, B.name, cb.name) && keyLike(ca, pa) && keyLike(cb, pb));
+          // A column declared as pointing at one table isn't also a key into another table that happens to
+          // share its name: DIAGNOSES_ICD.ICD9_CODE references D_ICD_DIAGNOSES, not D_ICD_PROCEDURES.
+          const elsewhere = (c: Column, other: Table) => !!c.references && c.references.table.toLowerCase() !== other.name.toLowerCase();
+          const nameMatch = sameAttr || (namesMatch(A.name, ca.name, B.name, cb.name) && keyLike(ca, pa) && keyLike(cb, pb) && !elsewhere(ca, B) && !elsewhere(cb, A));
           const sharedFormat = !!pa && !!pb && pa.format === pb.format && ['email', 'uuid', 'digits_fixed', 'iso2', 'iso3', 'phone'].includes(pa.format) &&
-            (pa.format !== 'digits_fixed' || pa.maxLen === pb.maxLen);
+            (pa.format !== 'digits_fixed' || pa.maxLen === pb.maxLen) &&
+            // small whole numbers of the same width (flags, store 1-2, years) share a format by accident
+            !(plainInt(pa) && plainInt(pb) && !namesRelated(A.name, ca.name, B.name, cb.name));
           const sideA = { table: A.name, columns: [ca.name] };
           const sideB = { table: B.name, columns: [cb.name] };
           if (declared || nameMatch || sharedFormat) {
@@ -270,7 +297,10 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
             // Two non-unique number columns (0-999 each) overlap by coincidence and link nothing.
             (pa.uniq >= THRESHOLDS.unique || pb.uniq >= THRESHOLDS.unique || pa.format === 'free_text') &&
             // An auto-increment id (0..n) contains every small number; overlap with one proves nothing.
-            !pa.rowNumber && !pb.rowNumber
+            !pa.rowNumber && !pb.rowNumber &&
+            // Two plain integer columns (1, 2, 3...) overlap by coincidence all the time: film.length and
+            // rental.rental_id both hold 100. Only compare them when their names say they're related.
+            !(plainInt(pa) && plainInt(pb) && !namesRelated(A.name, ca.name, B.name, cb.name))
           ) {
             // Free text is probed only against free text: two name columns that share values are an entity-match candidate.
             // Probes are batched into one query below; wide tables made per-pair probes take a minute.
@@ -294,7 +324,9 @@ export async function findCandidates(schema: Schema, profiles: Map<string, Table
   if (db && probes.length) {
     for (const p of await overlapBatch(db, probes)) add({ a: p.a, b: p.b, declared: false, nameMatch: false, reason: 'overlap' });
   }
-  return out.slice(0, 400);
+  // Keep the strongest candidates if there are too many: declared keys, then name matches, then the rest.
+  const rank = (c: Candidate) => (c.declared ? 0 : c.nameMatch ? 1 : 2);
+  return out.length <= 400 ? out : [...out].sort((x, y) => rank(x) - rank(y)).slice(0, 400);
 }
 
 /**
@@ -410,6 +442,57 @@ async function unmatched(db: QueryRunner, from: Side, to: Side, label: string | 
   const rows = await db.all(`SELECT ${ef} AS v${lab} FROM ${qi(from.table)} WHERE ${ef} IS NOT NULL${where}
     AND ${ef} NOT IN (SELECT ${et} FROM ${qi(to.table)} WHERE ${et} IS NOT NULL) GROUP BY 1 ORDER BY 1 LIMIT 10`);
   return rows.map((r) => (r.l ? `${r.v} · ${r.l}` : String(r.v)));
+}
+
+export interface DropCluster {
+  column: string;
+  value: string;
+  /** rows with this value that fall out, and rows with this value in all */
+  dropped: number;
+  total: number;
+  /** all rows that fall out, any value */
+  allDropped: number;
+  /** for a sum: how much of it the dropped rows carry, and the whole */
+  lost?: number;
+  whole?: number;
+}
+
+/**
+ * Where the rows that find no match bunch up: the value of a small category column (a state, a segment)
+ * that most of them share. "Every row that falls out is Connecticut" is the finding people miss.
+ */
+export async function whereTheyFall(db: QueryRunner, from: Side, to: Side, candidates: string[], measureCol?: string): Promise<DropCluster | undefined> {
+  const ef = expr(from);
+  const et = expr(to);
+  const out = `${ef} IS NOT NULL AND ${ef} NOT IN (SELECT ${et} FROM ${qi(to.table)} WHERE ${et} IS NOT NULL)`;
+  let best: (DropCluster & { score: number }) | undefined;
+  for (const c of candidates) {
+    const g = `trim(CAST(${qi(c)} AS VARCHAR))`;
+    const [r] = await db.all(`WITH u AS (SELECT ${g} AS g FROM ${qi(from.table)} WHERE ${out}),
+      top AS (SELECT g, count(*) AS dropped FROM u WHERE g IS NOT NULL AND g <> '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 1)
+      SELECT top.g, top.dropped, (SELECT count(*) FROM u) AS all_dropped,
+        (SELECT count(*) FROM ${qi(from.table)} WHERE ${g} = top.g AND ${ef} IS NOT NULL) AS total FROM top`);
+    if (!r) continue;
+    const dropped = Number(r.dropped);
+    const allDropped = Number(r.all_dropped);
+    const total = Number(r.total);
+    const share = dropped / allDropped;
+    const coverage = dropped / total;
+    if (allDropped < 2 || dropped < 2 || share < 0.6 || coverage < 0.5) continue;
+    const score = share * coverage;
+    if (!best || score > best.score) best = { column: c, value: String(r.g), dropped, total, allDropped, score };
+  }
+  if (!best) return undefined;
+  if (measureCol) {
+    const m = `TRY_CAST(${qi(measureCol)} AS DOUBLE)`;
+    const [r] = await db.all(`SELECT sum(${m}) FILTER (WHERE ${out}) AS lost, sum(${m}) AS whole FROM ${qi(from.table)} WHERE ${ef} IS NOT NULL`);
+    if (r && r.whole !== null) {
+      best.lost = Number(r.lost ?? 0);
+      best.whole = Number(r.whole);
+    }
+  }
+  const { score: _s, ...cluster } = best;
+  return cluster;
 }
 
 export async function measureLink(

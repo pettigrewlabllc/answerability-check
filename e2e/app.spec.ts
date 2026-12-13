@@ -41,7 +41,8 @@ test('every sample loads with verdicts', async ({ page }) => {
   const errors = watchErrors(page);
   const expected: Record<string, string[]> = {
     'US counties': ['Answerable', 'Not with these tables', 'Answerable', 'Partly', 'Not with these tables'],
-    'Campaign finance': ['Answerable', 'Answerable', 'Partly', 'Not with these tables', 'Answerable'],
+    // q2 has two real routes (CAND_ID, and the principal campaign committee): 8,195 vs 7,540 rows
+    'Campaign finance': ['Answerable', 'Partly', 'Partly', 'Not with these tables', 'Answerable'],
     'Device fleet (made-up': ['Not without matching records', 'Answerable', 'Answerable', 'Not with these tables', 'Partly'],
     'Device fleet, definitions': ['Not without matching records', 'Looks answerable, not verified', 'Looks answerable, not verified', 'Looks answerable, not verified', 'Partly'],
   };
@@ -95,6 +96,21 @@ test('a dbt semantic models file gets its declared joins checked against the dat
   await expect(page.getByText('Holds.', { exact: false }).first()).toBeVisible();
   await expect(page.getByText('Duplicate keys.', { exact: false })).toBeVisible();
   await shot(page, 'semantic');
+  expect(errors).toEqual([]);
+});
+
+test('the plain national question finds Connecticut on its own, and the draft names the words it left out', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: /US counties/ }).click();
+  await expect(page.getByRole('tab')).toHaveCount(5);
+  await page.getByRole('tab').first().click();
+  await expect(page.getByText(/Every row that falls out is STNAME = Connecticut/)).toBeVisible();
+  await expect(page.getByText(/3,617,176/)).toBeVisible();
+  await shot(page, 'segment');
+  await page.getByRole('textbox', { name: 'Question 5' }).fill('What is the population density of each Connecticut county?');
+  await page.getByRole('button', { name: 'Draft the reading' }).click();
+  await expect(page.getByText(/aren.t in the reading: density/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 
