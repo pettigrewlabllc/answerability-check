@@ -384,3 +384,35 @@ describe('words the draft leaves out (adversarial review, 2026-12-13)', () => {
     expect(b.unused_words).toBeUndefined();
   });
 });
+
+describe('filters (adversarial review, 2026-12-13)', () => {
+  const root = join(import.meta.dirname, '..', 'samples', 'us-counties');
+  const files = ['county_gazetteer_2020', 'county_population_2023', 'state_population_2023'];
+  const q = (id: string, filter: { binding: string; value: string }, grain = 'county_population_2023.CTYNAME') => ({
+    id,
+    text: id,
+    mapping: {
+      status: 'confirmed' as const,
+      drafted_by: 'person' as const,
+      measure: { concept: 'population', status: 'bound' as const, binding: 'county_population_2023.POPESTIMATE2023', kind: 'sum' as const },
+      entities: [{ concept: 'land area', status: 'bound' as const, binding: 'county_gazetteer_2020.ALAND_SQMI' }],
+      filters: [{ concept: 'place', status: 'bound' as const, op: '=' as const, applied: true, ...filter }],
+      grain: [{ concept: 'county', status: 'bound' as const, binding: grain }],
+    },
+  });
+  it('a value no row has gets its own reason, with the closest real values', async () => {
+    const r = await nodeRunner();
+    for (const f of files) await r.run(loadSql(f, join(root, `${f}.csv`), 'csv'));
+    const ws = await buildWorkspace(r, files);
+    const links = await linksFor(ws, r);
+    const [typo, farSide] = await verdictsFor(ws, [q('typo', { binding: 'county_population_2023.STNAME', value: 'Conneticut' }), q('far', { binding: 'county_gazetteer_2020.USPS', value: 'CT' })], links, r);
+    r.close();
+    const nv = typo.verdict!.reasons.find((x) => x.code === 'NO_SUCH_VALUE')!;
+    expect(typo.verdict!.outcome).toBe('not_answerable');
+    expect(nv.fix).toContain('Connecticut');
+    expect(typo.verdict!.reasons.map((x) => x.code)).not.toContain('FILTER_BREAKS_LINK');
+    // the filter sits on the gazetteer, the far side of the join: its 8 old CT counties match nothing in 2023
+    expect(farSide.verdict!.outcome).toBe('not_answerable');
+    expect(farSide.verdict!.reasons.find((x) => x.code === 'FILTER_BREAKS_LINK')!.detail).toContain('none of them find a match');
+  });
+});

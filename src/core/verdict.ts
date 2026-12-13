@@ -29,7 +29,8 @@ export type ReasonCode =
   | 'NATURAL_KEY'
   | 'NULL_KEYS'
   | 'AMBIGUOUS_JOIN'
-  | 'SEGMENT_DROPS';
+  | 'SEGMENT_DROPS'
+  | 'NO_SUCH_VALUE';
 
 export interface Reason {
   code: ReasonCode;
@@ -230,13 +231,44 @@ export async function computeVerdict(
       }
       p.via.forEach((e, depth) => used.set(`${e.link.id}:${e.from}`, { e, depth }));
     }
+    // A filter value no row has ("Conneticut") is its own problem, not the join's.
+    const emptyTables = new Set<string>();
+    if (db) {
+      for (const f of m.filters) {
+        const cond = filterCondition(f);
+        const table = bindingTable(f.binding);
+        const col = bindingColumn(f.binding);
+        if (!cond || !table || !col) continue;
+        try {
+          const [{ n }] = await db.all(`SELECT count(*) AS n FROM ${qi(table)} WHERE ${cond}`);
+          if (Number(n) > 0) continue;
+        } catch {
+          continue;
+        }
+        emptyTables.add(table);
+        let near: string[] = [];
+        if (f.op === '=' && f.value) {
+          const v = `trim(CAST(${qi(col)} AS VARCHAR))`;
+          const rows = await db.all(
+            `SELECT DISTINCT ${v} AS v, levenshtein(lower(${v}), lower(${ql(f.value)})) AS d FROM ${qi(table)} WHERE ${v} IS NOT NULL AND ${v} <> '' ORDER BY 2, 1 LIMIT 3`,
+          );
+          near = rows.filter((r) => Number(r.d) <= Math.max(2, Math.ceil(f.value!.length / 3))).map((r) => String(r.v));
+        }
+        add({
+          code: 'NO_SUCH_VALUE',
+          outcome: 'not_answerable',
+          detail: `No row in ${table} has ${col} ${f.op ?? '='} ${f.value}, so this filter leaves nothing to count.`,
+          ...(near.length ? { fix: `Closest values in ${col}: ${near.join(', ')}.` } : {}),
+        });
+      }
+    }
     // Walk outwards from the measure's table: nearest hops first, then by link id.
     const hops = [...used.values()].sort((a, b) => a.depth - b.depth || a.e.link.id.localeCompare(b.e.link.id) || a.e.from.localeCompare(b.e.from)).map((x) => x.e);
     for (const e of hops) {
       let dc = e.dc;
       let filtered = false;
       const where = filterSql(m, e.from);
-      if (where && db && e.link.data) {
+      if (where && db && e.link.data && !emptyTables.has(e.from)) {
         const fromA = e.link.a.table === e.from;
         const drive = fromA ? e.link.a : e.link.b;
         const target = fromA ? e.link.b : e.link.a;
@@ -259,6 +291,26 @@ export async function computeVerdict(
             detail: `With your filter, ${matchedN} of ${drivingRows} ${e.from} rows find a match in ${e.to} (${pct(dc.matched ?? 0)}), against ${pct(e.dc.matched ?? 0)} overall. Unmatched: ${ev.unmatched_examples_a.slice(0, 4).join('; ')}.`,
           });
           path.push({ link: e.link.id, from: e.from, to: e.to, cls: dc.cls, matched: dc.matched, filtered });
+          continue;
+        }
+      }
+      // A filter on the far table counts too: if the rows it keeps find nothing to join back to, the
+      // question comes back empty even though the link is fine overall.
+      const whereTo = filterSql(m, e.to);
+      if (whereTo && db && e.link.data && !emptyTables.has(e.to) && !filtered) {
+        const fromA = e.link.a.table === e.from;
+        const far = fromA ? e.link.b : e.link.a;
+        const near = fromA ? e.link.a : e.link.b;
+        const back = await measureLink(db, far, near, {}, whereTo);
+        const overall = fromA ? e.link.class_from_b : e.link.class_from_a;
+        if (back.matched_rows_a_n === 0 && (back.rows_a - back.null_rows_a) > 0 && (overall.matched ?? 0) > 0) {
+          add({
+            code: 'FILTER_BREAKS_LINK',
+            outcome: 'not_answerable',
+            link: e.link.id,
+            detail: `Your filter keeps ${(back.rows_a - back.null_rows_a).toLocaleString('en-US')} ${e.to} rows, and none of them find a match in ${e.from} (against ${pct(overall.matched ?? 0)} overall). Unmatched: ${back.unmatched_examples_a.slice(0, 4).join('; ')}.`,
+          });
+          path.push({ link: e.link.id, from: e.from, to: e.to, cls: 'none', matched: 0, filtered: true });
           continue;
         }
       }
