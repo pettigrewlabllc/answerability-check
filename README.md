@@ -41,7 +41,7 @@ The device fleet sample (made-up data) shows the PRD's own scenario: telemetry o
 ```bash
 npm install
 npm run dev          # web app on http://localhost:3083
-npm test             # 53 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
+npm test             # 51 tests (core, DDL, messy files, Excel, database connections, model drafting with a fake model)
 npm run test:e2e     # 16 browser tests on the production build, desktop and phone, with an accessibility check
 npm run accuracy     # fixture accuracy, writes fixtures/ACCURACY.md
 npm run build        # web build + CLI
